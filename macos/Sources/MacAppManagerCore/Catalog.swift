@@ -96,15 +96,30 @@ public struct CatalogApp: Codable, Equatable, Sendable, Identifiable {
         return macDisplayName.first(where: { $0.isLetter || $0.isNumber }).map { String($0).uppercased() } ?? "?"
     }
 
-    /// Returns true if this catalog entry can be managed on macOS.
+    /// Returns true if this catalog entry can be managed on macOS (GitHub Release, Homebrew, or direct download).
     public var supportsMacOS: Bool {
         switch source {
         case .githubRelease:
             return true
         case .winget(let wg):
-            return (wg.brewCask?.isEmpty == false) || (wg.brewFormula?.isEmpty == false)
+            return (wg.brewCask?.isEmpty == false)
+                || (wg.brewFormula?.isEmpty == false)
+                || (wg.macosDirectURL?.isEmpty == false)
         case .homebrew:
             return true
+        }
+    }
+
+    public var directMacDownload: (url: String, type: DirectArchiveType?, version: String?)? {
+        switch source {
+        case .winget(let wg):
+            guard let url = wg.macosDirectURL, url.hasPrefix("https://") else { return nil }
+            return (url, DirectArchiveType.detect(typeHint: wg.macosDirectType, url: url), wg.macosDirectVersion)
+        case .homebrew(let hb):
+            guard let url = hb.macosDirectURL, url.hasPrefix("https://") else { return nil }
+            return (url, DirectArchiveType.detect(typeHint: hb.macosDirectType, url: url), hb.macosDirectVersion)
+        case .githubRelease:
+            return nil
         }
     }
 
@@ -242,12 +257,18 @@ public struct WingetSource: Codable, Equatable, Sendable {
     public let brewCask: String?
     public let brewFormula: String?
     public let macosAppName: String?
+    public let macosDirectURL: String?
+    public let macosDirectType: String?
+    public let macosDirectVersion: String?
 
     enum CodingKeys: String, CodingKey {
         case packageId = "package_id"
         case brewCask = "brew_cask"
         case brewFormula = "brew_formula"
         case macosAppName = "macos_app_name"
+        case macosDirectURL = "macos_direct_url"
+        case macosDirectType = "macos_direct_type"
+        case macosDirectVersion = "macos_direct_version"
     }
 }
 
@@ -255,11 +276,33 @@ public struct HomebrewSource: Codable, Equatable, Sendable {
     public let packageName: String
     public let isCask: Bool
     public let macosAppName: String?
+    public let macosDirectURL: String?
+    public let macosDirectType: String?
+    public let macosDirectVersion: String?
 
     enum CodingKeys: String, CodingKey {
         case packageName = "package_name"
         case isCask = "is_cask"
         case macosAppName = "macos_app_name"
+        case macosDirectURL = "macos_direct_url"
+        case macosDirectType = "macos_direct_type"
+        case macosDirectVersion = "macos_direct_version"
+    }
+
+    public init(
+        packageName: String,
+        isCask: Bool,
+        macosAppName: String? = nil,
+        macosDirectURL: String? = nil,
+        macosDirectType: String? = nil,
+        macosDirectVersion: String? = nil
+    ) {
+        self.packageName = packageName
+        self.isCask = isCask
+        self.macosAppName = macosAppName
+        self.macosDirectURL = macosDirectURL
+        self.macosDirectType = macosDirectType
+        self.macosDirectVersion = macosDirectVersion
     }
 }
 
@@ -474,23 +517,36 @@ public enum CatalogLoader {
                     id: "vscode",
                     name: "Visual Studio Code",
                     tagline: "Extensible code editor",
-                    description: "Microsoft's lightweight source code editor managed via Homebrew cask.",
+                    description: "Microsoft's lightweight source code editor managed via Homebrew cask or direct .zip.",
                     category: "Developer",
                     badge: "VS",
                     accent: "#007ACC",
                     homepage: "https://code.visualstudio.com",
-                    source: .homebrew(HomebrewSource(packageName: "visual-studio-code", isCask: true, macosAppName: "Visual Studio Code.app"))
+                    source: .homebrew(HomebrewSource(
+                        packageName: "visual-studio-code",
+                        isCask: true,
+                        macosAppName: "Visual Studio Code.app",
+                        macosDirectURL: "https://update.code.visualstudio.com/latest/darwin/stable",
+                        macosDirectType: "zip"
+                    ))
                 ),
                 CatalogApp(
                     id: "vlc",
                     name: "VLC Media Player",
                     tagline: "Universal media player",
-                    description: "Cross-platform open-source multimedia player managed via Homebrew cask.",
+                    description: "Cross-platform open-source multimedia player managed via Homebrew cask or direct Intel .dmg.",
                     category: "Media",
                     badge: "V",
                     accent: "#EA580C",
                     homepage: "https://www.videolan.org/vlc/",
-                    source: .homebrew(HomebrewSource(packageName: "vlc", isCask: true, macosAppName: "VLC.app"))
+                    source: .homebrew(HomebrewSource(
+                        packageName: "vlc",
+                        isCask: true,
+                        macosAppName: "VLC.app",
+                        macosDirectURL: "https://download.videolan.org/pub/videolan/vlc/3.0.21/macosx/vlc-3.0.21-intel64.dmg",
+                        macosDirectType: "dmg",
+                        macosDirectVersion: "3.0.21"
+                    ))
                 ),
             ]
         )

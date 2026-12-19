@@ -481,7 +481,18 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
         }
         card.addSubview(badge)
 
-        let sourceTag = item.catalog.isGitHub ? "GitHub" : "Homebrew"
+        let sourceTag: String
+        if item.catalog.isGitHub {
+            sourceTag = "GitHub"
+        } else if controller.brewPath != nil {
+            sourceTag = "Homebrew"
+        } else if item.id == "git" {
+            sourceTag = "Apple CLT"
+        } else if item.catalog.directMacDownload != nil {
+            sourceTag = "Direct"
+        } else {
+            sourceTag = "Homebrew"
+        }
         let title = NSTextField(labelWithString: "\(item.catalog.macDisplayName)  ·  \(sourceTag)  ·  \(item.catalog.category)")
         title.font = NSFont.systemFont(ofSize: 14, weight: .semibold)
         title.translatesAutoresizingMaskIntoConstraints = false

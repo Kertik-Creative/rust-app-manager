@@ -147,7 +147,9 @@
         "type": "winget",
         "package_id": "Microsoft.VisualStudioCode",
         "brew_cask": "visual-studio-code",
-        "macos_app_name": "Visual Studio Code.app"
+        "macos_app_name": "Visual Studio Code.app",
+        "macos_direct_url": "https://update.code.visualstudio.com/latest/darwin/stable",
+        "macos_direct_type": "zip"
       }
     },
     {
@@ -198,7 +200,10 @@
         "type": "winget",
         "package_id": "VideoLAN.VLC",
         "brew_cask": "vlc",
-        "macos_app_name": "VLC.app"
+        "macos_app_name": "VLC.app",
+        "macos_direct_url": "https://download.videolan.org/pub/videolan/vlc/3.0.21/macosx/vlc-3.0.21-intel64.dmg",
+        "macos_direct_type": "dmg",
+        "macos_direct_version": "3.0.21"
       }
     }
   ]

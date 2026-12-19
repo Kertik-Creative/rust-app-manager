@@ -113,5 +113,17 @@ expect(sysUpdates[0].label == "Command Line Tools for Xcode-16.2" && sysUpdates[
 expect(sysUpdates[1].requiresRestart, "detects restart action")
 expect(SystemUpdates.parseListOutput("No new software available.").isEmpty, "handles no updates available")
 
+// 7. Direct macOS archive & DMG plist parsing (Homebrew-free mode)
+expect(DirectArchiveType.detect(typeHint: "zip", url: "https://update.code.visualstudio.com/latest/darwin/stable") == .zip, "detects zip from hint")
+expect(DirectArchiveType.detect(typeHint: nil, url: "https://download.videolan.org/vlc.dmg") == .dmg, "detects dmg from extension")
+let sampleHdiutilPlist = """
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>system-entities</key><array>
+  <dict><key>mount-point</key><string>/Volumes/VLC media player</string></dict>
+</array></dict></plist>
+""".data(using: .utf8)!
+expect(DirectInstaller.parseMountPoints(plistData: sampleHdiutilPlist) == ["/Volumes/VLC media player"], "parses hdiutil mount point")
+
 print("Summary: \(passed) passed, \(failed) failed")
 if failed > 0 { exit(1) }

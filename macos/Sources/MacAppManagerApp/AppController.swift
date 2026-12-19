@@ -219,8 +219,17 @@ public final class AppController {
                             item.status = .installed(version: cur, unknownVersion: false)
                         }
                     } else if let b = item.installedBundle {
-                        item.status = .installed(version: b.shortVersion, unknownVersion: b.shortVersion == nil)
-                    } else if brew == nil {
+                        if let direct = app.directMacDownload,
+                           let remoteVer = direct.version,
+                           let localVer = b.shortVersion,
+                           SemVer.isNewer(current: localVer, remoteTag: remoteVer) {
+                            item.status = .updateAvailable(installed: localVer, available: remoteVer)
+                        } else {
+                            item.status = .installed(version: b.shortVersion, unknownVersion: b.shortVersion == nil)
+                        }
+                    } else if app.id == "git", let gitVer = Self.probeSystemGitVersion() {
+                        item.status = .installed(version: gitVer, unknownVersion: false)
+                    } else if brew == nil && app.directMacDownload == nil && app.id != "git" {
                         item.status = .unknown
                     } else {
                         item.status = .notInstalled
@@ -261,7 +270,7 @@ public final class AppController {
                 self.items = refreshedItems
                 self.isRefreshing = false
                 if brew == nil && banner == nil {
-                    banner = "Homebrew not found. GitHub apps work normally; Homebrew packages are unavailable."
+                    banner = "Direct install mode (no Homebrew) — GitHub apps and catalog .dmg/.zip apps install natively."
                 }
                 self.bannerMessage = banner
                 self.onChange?()
@@ -587,27 +596,161 @@ public final class AppController {
             }
 
         case .homebrew, .winget:
-            guard let brew = brewPath ?? Homebrew.findBrewExecutable(),
-                  let info = item.catalog.brewIdentifier else {
-                return .failed("Homebrew is not installed.")
-            }
-            let args: [String]
-            switch job.kind {
-            case .install: args = Homebrew.installArgs(name: info.name, isCask: info.isCask)
-            case .update: args = Homebrew.upgradeArgs(name: info.name, isCask: info.isCask)
-            case .uninstall: args = Homebrew.uninstallArgs(name: info.name, isCask: info.isCask)
-            }
-            updateStatus(job.appId, .running(job.kind, label: "\(job.kind.gerund) via Homebrew...", progress: nil))
-            pushLog("brew \(args.joined(separator: " "))")
-            do {
-                let code = try Self.runStreaming(brew, args: args) { line in
-                    self.pushLog(line)
+            // Prefer Homebrew when installed; otherwise fall back seamlessly to direct HTTPS installers (.zip/.dmg/.pkg) or Apple CLT for Git.
+            if let brew = brewPath ?? Homebrew.findBrewExecutable(),
+               let info = item.catalog.brewIdentifier {
+                let args: [String]
+                switch job.kind {
+                case .install: args = Homebrew.installArgs(name: info.name, isCask: info.isCask)
+                case .update: args = Homebrew.upgradeArgs(name: info.name, isCask: info.isCask)
+                case .uninstall: args = Homebrew.uninstallArgs(name: info.name, isCask: info.isCask)
                 }
-                return code == 0 ? .success : .failed("brew exited with code \(code) (see log).")
-            } catch {
-                return .failed(error.localizedDescription)
+                updateStatus(job.appId, .running(job.kind, label: "\(job.kind.gerund) via Homebrew...", progress: nil))
+                pushLog("brew \(args.joined(separator: " "))")
+                do {
+                    let code = try Self.runStreaming(brew, args: args) { line in
+                        self.pushLog(line)
+                    }
+                    return code == 0 ? .success : .failed("brew exited with code \(code) (see log).")
+                } catch {
+                    return .failed(error.localizedDescription)
+                }
             }
+
+            if job.kind == .uninstall {
+                if let bundle = item.installedBundle {
+                    do {
+                        try FileManager.default.trashItem(at: bundle.url, resultingItemURL: nil)
+                        pushLog("Moved \(bundle.url.path) to Trash.")
+                        return .success
+                    } catch {
+                        return .failed(error.localizedDescription)
+                    }
+                }
+                return .failed("App bundle not found to uninstall.")
+            }
+
+            if item.id == "git" {
+                pushLog("Triggering Apple Command Line Tools installer (xcode-select --install)...")
+                let proc = Process()
+                proc.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select")
+                proc.arguments = ["--install"]
+                try? proc.run()
+                return .success
+            }
+
+            guard let direct = item.catalog.directMacDownload,
+                  let dlURL = URL(string: direct.url),
+                  let archiveType = direct.type else {
+                return .failed("Homebrew is not installed and no direct macOS download URL is configured for this package.")
+            }
+            return executeDirectMacInstall(job: job, item: item, url: dlURL, archiveType: archiveType)
         }
+    }
+
+    private func executeDirectMacInstall(job: QueuedJob, item: AppItem, url: URL, archiveType: DirectArchiveType) -> JobOutcome {
+        let fm = FileManager.default
+        let workDir = paths.downloadDir.appendingPathComponent("direct-\(item.id)-\(UUID().uuidString)", isDirectory: true)
+        try? fm.createDirectory(at: workDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: workDir) }
+
+        let archiveFile = workDir.appendingPathComponent("\(item.id).\(archiveType.rawValue)")
+        pushLog("Direct download (\(archiveType.rawValue)): \(url.absoluteString)")
+        updateStatus(job.appId, .running(job.kind, label: "Downloading...", progress: nil))
+        do {
+            let data = try Self.downloadFileSync(url: url) { done, total in
+                let frac = total > 0 ? Double(done) / Double(total) : nil
+                let mb = Double(done) / 1_048_576.0
+                let label = total > 0
+                    ? String(format: "Downloading %.1f / %.1f MB", mb, Double(total) / 1_048_576.0)
+                    : String(format: "Downloading %.1f MB", mb)
+                self.updateStatus(job.appId, .running(job.kind, label: label, progress: frac))
+            }
+            try data.write(to: archiveFile, options: .atomic)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+
+        if archiveType == .pkg {
+            pushLog("Opening macOS Installer for \(archiveFile.lastPathComponent)")
+            NSWorkspace.shared.open(archiveFile)
+            return .success
+        }
+
+        let targetRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)
+        try? fm.createDirectory(at: targetRoot, withIntermediateDirectories: true)
+
+        if archiveType == .zip {
+            let extractDir = workDir.appendingPathComponent("extract", isDirectory: true)
+            try? fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
+            updateStatus(job.appId, .running(job.kind, label: "Extracting...", progress: nil))
+            pushLog("Extracting archive via ditto...")
+            guard (try? Self.runCaptured("/usr/bin/ditto", args: ["-xk", archiveFile.path, extractDir.path]).0) == 0,
+                  let appBundle = DirectInstaller.findAppBundle(in: extractDir) else {
+                return .failed("Failed to extract .app bundle from ZIP archive.")
+            }
+            return installExtractedApp(appBundle, targetRoot: targetRoot)
+        }
+
+        // .dmg mount -> copy .app -> detach
+        updateStatus(job.appId, .running(job.kind, label: "Mounting DMG...", progress: nil))
+        pushLog("Mounting DMG via hdiutil...")
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        proc.arguments = ["attach", archiveFile.path, "-nobrowse", "-quiet", "-plist"]
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        do {
+            try proc.run()
+        } catch {
+            return .failed("hdiutil failed: \(error.localizedDescription)")
+        }
+        let plistData = pipe.fileHandleForReading.readDataToEndOfFile()
+        proc.waitUntilExit()
+        let mounts = DirectInstaller.parseMountPoints(plistData: plistData)
+        guard proc.terminationStatus == 0, let mountPath = mounts.first else {
+            return .failed("Failed to mount DMG image.")
+        }
+        defer {
+            let detach = Process()
+            detach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+            detach.arguments = ["detach", mountPath, "-quiet", "-force"]
+            try? detach.run()
+            detach.waitUntilExit()
+        }
+        guard let appBundle = DirectInstaller.findAppBundle(in: URL(fileURLWithPath: mountPath, isDirectory: true)) else {
+            return .failed("No .app bundle found inside DMG.")
+        }
+        return installExtractedApp(appBundle, targetRoot: targetRoot)
+    }
+
+    private func installExtractedApp(_ sourceApp: URL, targetRoot: URL) -> JobOutcome {
+        let fm = FileManager.default
+        let dest = targetRoot.appendingPathComponent(sourceApp.lastPathComponent, isDirectory: true)
+        if fm.fileExists(atPath: dest.path) {
+            try? fm.removeItem(at: dest)
+        }
+        pushLog("Installing \(sourceApp.lastPathComponent) to \(dest.path)")
+        do {
+            let (code, out) = try Self.runCaptured("/usr/bin/ditto", args: [sourceApp.path, dest.path])
+            if code != 0 {
+                return .failed("Failed to copy app bundle: \(out)")
+            }
+            // Clear quarantine flag on user-requested direct downloads.
+            _ = try? Self.runCaptured("/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", dest.path])
+            return .success
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    private static func probeSystemGitVersion() -> String? {
+        guard FileManager.default.isExecutableFile(atPath: "/usr/bin/git"),
+              let (code, out) = try? runCaptured("/usr/bin/git", args: ["--version"]),
+              code == 0 else {
+            return nil
+        }
+        return SemVer.parse(out).map { "v\($0.major).\($0.minor).\($0.patch)" }
     }
 
     // MARK: - Sync Networking & Process Helpers
@@ -615,7 +758,7 @@ public final class AppController {
     private static func httpGetSync(url: URL, accept: String) throws -> (Data, Int) {
         var req = URLRequest(url: url, timeoutInterval: 20)
         req.setValue(accept, forHTTPHeaderField: "Accept")
-        req.setValue("mac-app-manager/0.3.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("mac-app-manager/0.3.1", forHTTPHeaderField: "User-Agent")
         let sem = DispatchSemaphore(value: 0)
         var result: Result<(Data, Int), Error>?
         URLSession.shared.dataTask(with: req) { data, resp, err in
@@ -634,7 +777,7 @@ public final class AppController {
     private static func downloadFileSync(url: URL, onProgress: @escaping (Int64, Int64) -> Void) throws -> Data {
         var req = URLRequest(url: url, timeoutInterval: 120)
         req.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-        req.setValue("mac-app-manager/0.3.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("mac-app-manager/0.3.1", forHTTPHeaderField: "User-Agent")
         let sem = DispatchSemaphore(value: 0)
         var result: Result<Data, Error>?
         let delegate = DownloadDelegate(onProgress: onProgress) { res in
