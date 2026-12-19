@@ -38,8 +38,8 @@ curl -fsSL https://github.com/Kertik-Creative/rust-app-manager/releases/latest/d
 | --- | --- | --- | --- |
 | `rust-app-manager-setup.exe` | Windows 10/11 (`x64`) | ~1.23 MB | Self-contained per-user installer (`%LOCALAPPDATA%\Programs\Rust App Manager`), Start Menu/Desktop shortcuts, `App Paths`, and uninstaller |
 | `rust-app-manager.exe` | Windows 10/11 (`x64`) | ~986 KB | Standalone portable executable (zero external runtime DLLs) |
-| `Mac.App.Manager.Installer.pkg` | macOS 14+ (`x86_64`) | ~237 KB | Native macOS Installer package (`/Applications` or `~/Applications`) |
-| `mac-app-manager-setup` | macOS 14+ (`x86_64`) | ~390 KB | Self-extracting standalone Swift installer & uninstaller CLI/GUI binary |
+| `Mac.App.Manager.Installer.pkg` | macOS 14+ (`x86_64`) | ~1.1 MB | Native macOS Installer package (`/Applications` or `~/Applications`, includes Retina `AppIcon.icns`) |
+| `mac-app-manager-setup` | macOS 14+ (`x86_64`) | ~1.6 MB | Self-extracting standalone Swift installer & uninstaller CLI/GUI binary |
 
 ---
 
