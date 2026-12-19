@@ -116,8 +116,9 @@ public final class AppController {
             var activeCatalog = baseCatalog
             var banner: String? = nil
 
-            // 1. Fetch remote catalog.json if configured.
-            if let url = URL(string: catalogURLStr), url.scheme == "https" {
+            // 1. Fetch remote catalog.json from primary URL (VPS), falling back to GitHub if unreachable.
+            if let url = URL(string: catalogURLStr), (url.scheme == "http" || url.scheme == "https") {
+                var loadedFromPrimary = false
                 do {
                     let (data, status) = try Self.httpGetSync(url: url, accept: "application/json")
                     if (200...299).contains(status) {
@@ -125,13 +126,21 @@ public final class AppController {
                         activeCatalog = parsed
                         try? FileManager.default.createDirectory(at: paths.catalogCacheFile.deletingLastPathComponent(), withIntermediateDirectories: true)
                         try? data.write(to: paths.catalogCacheFile, options: .atomic)
-                    } else if status == 404 {
-                        banner = "Remote catalog.json not published yet — using bundled catalog."
-                    } else {
-                        banner = "Catalog fetch returned HTTP \(status) — using cached/bundled catalog."
+                        loadedFromPrimary = true
                     }
-                } catch {
-                    banner = "Offline/cached catalog (\(error.localizedDescription))"
+                } catch {}
+                if !loadedFromPrimary,
+                   catalogURLStr != fallbackGitHubCatalogURLString,
+                   let fbURL = URL(string: fallbackGitHubCatalogURLString) {
+                    if let (data, status) = try? Self.httpGetSync(url: fbURL, accept: "application/json"),
+                       (200...299).contains(status),
+                       let parsed = try? CatalogLoader.parse(data) {
+                        activeCatalog = parsed
+                        try? data.write(to: paths.catalogCacheFile, options: .atomic)
+                        banner = "VPS catalog unavailable — using GitHub fallback."
+                    } else {
+                        banner = "Offline/cached catalog."
+                    }
                 }
             }
 
@@ -828,7 +837,7 @@ public final class AppController {
     private static func httpGetSync(url: URL, accept: String) throws -> (Data, Int) {
         var req = URLRequest(url: url, timeoutInterval: 20)
         req.setValue(accept, forHTTPHeaderField: "Accept")
-        req.setValue("mac-app-manager/0.4.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("mac-app-manager/0.4.2", forHTTPHeaderField: "User-Agent")
         let sem = DispatchSemaphore(value: 0)
         var result: Result<(Data, Int), Error>?
         URLSession.shared.dataTask(with: req) { data, resp, err in
@@ -847,7 +856,7 @@ public final class AppController {
     private static func downloadFileSync(url: URL, onProgress: @escaping (Int64, Int64) -> Void) throws -> Data {
         var req = URLRequest(url: url, timeoutInterval: 120)
         req.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-        req.setValue("mac-app-manager/0.4.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("mac-app-manager/0.4.2", forHTTPHeaderField: "User-Agent")
         let sem = DispatchSemaphore(value: 0)
         var result: Result<Data, Error>?
         let delegate = DownloadDelegate(onProgress: onProgress) { res in

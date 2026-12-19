@@ -780,7 +780,7 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
         btnRow.spacing = 8
         btnRow.addArrangedSubview(ClosureButton(title: "Save & Refresh") { [weak self] in
             let v = urlVal.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            if v.hasPrefix("https://") { self?.controller.setCatalogURL(v) }
+            if v.hasPrefix("https://") || v.hasPrefix("http://") { self?.controller.setCatalogURL(v) }
         })
         btnRow.addArrangedSubview(ClosureButton(title: "Reset Default") { [weak self] in
             self?.controller.setCatalogURL(defaultCatalogURLString)

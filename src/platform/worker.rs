@@ -10,6 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 
 use crate::core::catalog::{
     merge_apps, parse_catalog_json, save_catalog_cache, AppSource, Catalog, CatalogApp,
+    FALLBACK_GITHUB_CATALOG_URL,
 };
 use crate::core::config::{AppPaths, ReleaseCache, GITHUB_CACHE_TTL_SECS};
 use crate::core::drivers::{DriverUpdate, InstalledDriver};
@@ -21,7 +22,7 @@ use crate::core::winget::{
     index_by_id, parse_winget_table, WingetPackage,
 };
 use crate::core::semver::{format_version_tag, is_newer_version};
-use crate::platform::http::{http_download_file, http_get_text};
+use crate::platform::http::{http_download_file, http_get_catalog_text, http_get_text};
 use crate::platform::process::{
     is_process_running, probe_winget, run_captured, run_installer_wait, run_streaming,
     spawn_self_update_installer,
@@ -123,42 +124,52 @@ pub fn spawn_refresh(
     thread::spawn(move || {
         let mut warnings = Vec::new();
 
-        // 1. Fetch remote catalog.json if URL is non-empty.
+        // 1. Fetch remote catalog.json from primary URL (VPS), falling back to GitHub if unreachable.
         let active_catalog = if !catalog_url.trim().is_empty() {
-            match http_get_text(catalog_url.trim(), "Accept: application/json\r\n") {
-                Ok(raw) => match parse_catalog_json(&raw) {
-                    Ok(cat) => {
+            let primary = catalog_url.trim();
+            let fetch_primary = http_get_catalog_text(primary, "Accept: application/json\r\n")
+                .and_then(|raw| parse_catalog_json(&raw).map(|cat| (raw, cat)));
+            match fetch_primary {
+                Ok((raw, cat)) => {
+                    let _ = save_catalog_cache(&paths.catalog_cache_file, &raw);
+                    sink.send(WorkerEvent::CatalogLoaded {
+                        catalog: cat.clone(),
+                        from_remote: true,
+                        warning: None,
+                    });
+                    cat
+                }
+                Err(primary_err) => {
+                    let fallback_ok = if primary != FALLBACK_GITHUB_CATALOG_URL {
+                        http_get_catalog_text(FALLBACK_GITHUB_CATALOG_URL, "Accept: application/json\r\n")
+                            .and_then(|raw| parse_catalog_json(&raw).map(|cat| (raw, cat)))
+                            .ok()
+                    } else {
+                        None
+                    };
+                    if let Some((raw, cat)) = fallback_ok {
                         let _ = save_catalog_cache(&paths.catalog_cache_file, &raw);
+                        warnings.push(format!("Primary catalog unavailable ({primary_err}); used GitHub fallback."));
                         sink.send(WorkerEvent::CatalogLoaded {
                             catalog: cat.clone(),
                             from_remote: true,
-                            warning: None,
+                            warning: Some("VPS catalog unavailable — using GitHub fallback.".to_string()),
                         });
                         cat
-                    }
-                    Err(e) => {
-                        warnings.push(e.clone());
+                    } else {
+                        let short = if primary_err.contains("HTTP 404") {
+                            "Remote catalog.json not published yet — using bundled catalog.".to_string()
+                        } else {
+                            format!("Offline/cached catalog ({primary_err})")
+                        };
+                        warnings.push(format!("Catalog fetch skipped: {primary_err}"));
                         sink.send(WorkerEvent::CatalogLoaded {
                             catalog: base_catalog.clone(),
                             from_remote: false,
-                            warning: Some(e),
+                            warning: Some(short),
                         });
                         base_catalog
                     }
-                },
-                Err(e) => {
-                    let short = if e.contains("HTTP 404") {
-                        "Remote catalog.json not published yet — using bundled catalog.".to_string()
-                    } else {
-                        format!("Offline/cached catalog ({e})")
-                    };
-                    warnings.push(format!("Catalog fetch skipped: {e}"));
-                    sink.send(WorkerEvent::CatalogLoaded {
-                        catalog: base_catalog.clone(),
-                        from_remote: false,
-                        warning: Some(short),
-                    });
-                    base_catalog
                 }
             }
         } else {

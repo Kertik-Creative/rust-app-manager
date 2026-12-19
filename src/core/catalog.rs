@@ -4,7 +4,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-pub const DEFAULT_CATALOG_URL: &str =
+pub const DEFAULT_CATALOG_URL: &str = "http://173.212.209.99:8090/catalog.json";
+pub const FALLBACK_GITHUB_CATALOG_URL: &str =
     "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/catalog.json";
 pub const BUNDLED_CATALOG_JSON: &str = include_str!("../../catalog.json");
 

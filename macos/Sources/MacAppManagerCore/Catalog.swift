@@ -1,6 +1,8 @@
 import Foundation
 
 public let defaultCatalogURLString =
+    "http://173.212.209.99:8090/catalog.json"
+public let fallbackGitHubCatalogURLString =
     "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/catalog.json"
 
 public struct Catalog: Codable, Equatable, Sendable {

@@ -751,11 +751,11 @@ impl AppWindowState {
                 if let Some(url) = prompt_text_dialog(
                     self.hwnd,
                     "GitHub Catalog URL",
-                    "Enter HTTPS URL to catalog.json:",
+                    "Enter HTTP/HTTPS URL to catalog.json:",
                     &self.config.catalog_url,
                 ) {
                     let trimmed = url.trim().to_string();
-                    if trimmed.starts_with("https://") {
+                    if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
                         self.config.catalog_url = trimmed;
                         let _ = self.config.save(&self.paths.config_file);
                         self.start_refresh(true);
@@ -763,7 +763,7 @@ impl AppWindowState {
                         show_msg_box(
                             self.hwnd,
                             "Invalid URL",
-                            "Catalog URL must start with https://",
+                            "Catalog URL must start with http:// or https://",
                             MB_OK | MB_ICONWARNING,
                         );
                     }

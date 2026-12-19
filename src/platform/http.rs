@@ -32,11 +32,19 @@ impl Drop for WinHttpGuard {
     }
 }
 
-fn split_https_url(url: &str) -> Result<(String, u16, String), String> {
-    let rest = url
-        .trim()
-        .strip_prefix("https://")
-        .ok_or_else(|| "Only HTTPS URLs are permitted.".to_string())?;
+fn split_url(url: &str, allow_http: bool) -> Result<(String, u16, String, bool), String> {
+    let trimmed = url.trim();
+    let (is_https, rest) = if let Some(r) = trimmed.strip_prefix("https://") {
+        (true, r)
+    } else if allow_http {
+        if let Some(r) = trimmed.strip_prefix("http://") {
+            (false, r)
+        } else {
+            return Err("Only HTTP/HTTPS URLs are permitted.".to_string());
+        }
+    } else {
+        return Err("Only HTTPS URLs are permitted.".to_string());
+    };
     let (host_port, path_and_query) = match rest.find('/') {
         Some(idx) => (&rest[..idx], &rest[idx..]),
         None => (rest, "/"),
@@ -44,15 +52,16 @@ fn split_https_url(url: &str) -> Result<(String, u16, String), String> {
     if host_port.is_empty() {
         return Err("URL missing host.".to_string());
     }
+    let default_port = if is_https { 443u16 } else { 80u16 };
     let (host, port) = if let Some((h, p)) = host_port.rsplit_once(':') {
         let port_num = p
             .parse::<u16>()
-            .map_err(|_| format!("Invalid HTTPS port in URL: {p}"))?;
+            .map_err(|_| format!("Invalid port in URL: {p}"))?;
         (h.to_string(), port_num)
     } else {
-        (host_port.to_string(), 443u16)
+        (host_port.to_string(), default_port)
     };
-    Ok((host, port, path_and_query.to_string()))
+    Ok((host, port, path_and_query.to_string(), is_https))
 }
 
 fn query_custom_u64_header(req: *mut core::ffi::c_void, name: &str) -> Option<u64> {
@@ -110,13 +119,14 @@ fn perform_get<F>(
     headers: &str,
     dest_file: Option<&Path>,
     max_bytes: usize,
+    allow_http: bool,
     cancel: Option<&AtomicBool>,
     mut on_progress: F,
 ) -> Result<Vec<u8>, String>
 where
     F: FnMut(u64, Option<u64>),
 {
-    let (host, port, object_name) = split_https_url(url)?;
+    let (host, port, object_name, is_https) = split_url(url, allow_http)?;
     let agent_w = to_wide_null(OsStr::new(USER_AGENT));
 
     let mut session = unsafe {
@@ -168,7 +178,7 @@ where
             PCWSTR::null(),
             PCWSTR::null(),
             accept_arr.as_ptr(),
-            WINHTTP_FLAG_SECURE,
+            if is_https { WINHTTP_FLAG_SECURE } else { Default::default() },
         )
     };
     if req.is_null() {
@@ -277,7 +287,14 @@ where
 }
 
 pub fn http_get_text(url: &str, extra_headers: &str) -> Result<String, String> {
-    let bytes = perform_get(url, extra_headers, None, MAX_TEXT_BYTES, None, |_, _| {})?;
+    let bytes = perform_get(url, extra_headers, None, MAX_TEXT_BYTES, false, None, |_, _| {})?;
+    String::from_utf8(bytes).map_err(|e| format!("Invalid UTF-8 response: {e}"))
+}
+
+/// Fetches a JSON catalog text document, allowing plain `http://` (e.g. VPS dashboard endpoint).
+/// Installer binary downloads remain strictly HTTPS-only.
+pub fn http_get_catalog_text(url: &str, extra_headers: &str) -> Result<String, String> {
+    let bytes = perform_get(url, extra_headers, None, MAX_TEXT_BYTES, true, None, |_, _| {})?;
     String::from_utf8(bytes).map_err(|e| format!("Invalid UTF-8 response: {e}"))
 }
 
@@ -296,6 +313,7 @@ where
         headers,
         Some(dest),
         MAX_INSTALLER_BYTES,
+        false,
         Some(cancel),
         on_progress,
     )?;
