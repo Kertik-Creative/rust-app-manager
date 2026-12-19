@@ -445,14 +445,26 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
         card.layer?.borderColor = NSColor.separatorColor.cgColor
         card.heightAnchor.constraint(equalToConstant: 78).isActive = true
 
-        let badge = NSTextField(labelWithString: item.catalog.effectiveBadge)
-        badge.alignment = .center
-        badge.font = NSFont.systemFont(ofSize: 16, weight: .bold)
-        badge.textColor = .white
-        badge.wantsLayer = true
-        badge.layer?.backgroundColor = colorFromHex(item.catalog.accent).cgColor
-        badge.layer?.cornerRadius = 10
-        badge.translatesAutoresizingMaskIntoConstraints = false
+        let badge: NSView
+        if let bundle = item.installedBundle {
+            let iconView = NSImageView()
+            let icon = NSWorkspace.shared.icon(forFile: bundle.url.path)
+            icon.size = NSSize(width: 46, height: 46)
+            iconView.image = icon
+            iconView.imageScaling = .scaleProportionallyUpOrDown
+            iconView.translatesAutoresizingMaskIntoConstraints = false
+            badge = iconView
+        } else {
+            let lbl = NSTextField(labelWithString: item.catalog.effectiveBadge)
+            lbl.alignment = .center
+            lbl.font = NSFont.systemFont(ofSize: 16, weight: .bold)
+            lbl.textColor = .white
+            lbl.wantsLayer = true
+            lbl.layer?.backgroundColor = colorFromHex(item.catalog.accent).cgColor
+            lbl.layer?.cornerRadius = 10
+            lbl.translatesAutoresizingMaskIntoConstraints = false
+            badge = lbl
+        }
         card.addSubview(badge)
 
         let sourceTag = item.catalog.isGitHub ? "GitHub" : "Homebrew"

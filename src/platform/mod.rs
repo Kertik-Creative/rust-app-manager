@@ -1,4 +1,5 @@
 pub mod http;
+pub mod icons;
 pub mod ipc;
 pub mod process;
 pub mod registry_win;

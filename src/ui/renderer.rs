@@ -1,13 +1,16 @@
+use std::collections::HashMap;
+use std::path::Path;
+
 use windows::core::w;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_COLOR_F, D2D1_PIXEL_FORMAT, D2D_RECT_F, D2D_SIZE_U,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1CreateFactory, ID2D1Factory, ID2D1HwndRenderTarget, ID2D1SolidColorBrush,
-    D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-    D2D1_HWND_RENDER_TARGET_PROPERTIES, D2D1_PRESENT_OPTIONS_NONE, D2D1_RENDER_TARGET_PROPERTIES,
-    D2D1_ROUNDED_RECT,
+    D2D1CreateFactory, ID2D1Bitmap, ID2D1Factory, ID2D1HwndRenderTarget, ID2D1SolidColorBrush,
+    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, D2D1_BITMAP_PROPERTIES, D2D1_DRAW_TEXT_OPTIONS_CLIP,
+    D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_HWND_RENDER_TARGET_PROPERTIES,
+    D2D1_PRESENT_OPTIONS_NONE, D2D1_RENDER_TARGET_PROPERTIES, D2D1_ROUNDED_RECT,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat, DWRITE_FACTORY_TYPE_SHARED,
@@ -24,6 +27,7 @@ use crate::core::catalog::AppSource;
 use crate::core::config::AppConfig;
 use crate::core::state::{AppItem, AppStatus, JobQueue, NavView};
 use crate::core::winget::WingetPackage;
+use crate::platform::icons::extract_file_icon;
 use crate::ui::layout::{card_action_rects, card_rect, AppLayout, HitTarget, Rect, CONTENT_PAD_X};
 use crate::ui::theme::{argb_to_color_f, ThemeTokens};
 
@@ -58,6 +62,7 @@ pub struct Renderer {
     d2d_factory: ID2D1Factory,
     dwrite_factory: IDWriteFactory,
     target: Option<ID2D1HwndRenderTarget>,
+    icon_cache: HashMap<String, Option<ID2D1Bitmap>>,
     fmt_caption: IDWriteTextFormat,
     fmt_title: IDWriteTextFormat,
     fmt_nav: IDWriteTextFormat,
@@ -170,6 +175,7 @@ impl Renderer {
             d2d_factory,
             dwrite_factory,
             target: None,
+            icon_cache: HashMap::new(),
             fmt_caption,
             fmt_title,
             fmt_nav,
@@ -220,7 +226,39 @@ impl Renderer {
     }
 
     pub fn drop_target(&mut self) {
+        self.icon_cache.clear();
         self.target = None;
+    }
+
+    fn get_or_load_icon(&mut self, rt: &ID2D1HwndRenderTarget, path: &Path) -> Option<ID2D1Bitmap> {
+        let key = path.to_string_lossy().to_ascii_lowercase();
+        if let Some(cached) = self.icon_cache.get(&key) {
+            return cached.clone();
+        }
+        let bitmap = extract_file_icon(path, 64).and_then(|icon| {
+            let props = D2D1_BITMAP_PROPERTIES {
+                pixelFormat: D2D1_PIXEL_FORMAT {
+                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                },
+                dpiX: 96.0,
+                dpiY: 96.0,
+            };
+            unsafe {
+                rt.CreateBitmap(
+                    D2D_SIZE_U {
+                        width: icon.width,
+                        height: icon.height,
+                    },
+                    Some(icon.bgra.as_ptr().cast()),
+                    icon.width * 4,
+                    &props,
+                )
+                .ok()
+            }
+        });
+        self.icon_cache.insert(key, bitmap.clone());
+        bitmap
     }
 
     pub fn render(&mut self, hwnd: HWND, width_px: u32, height_px: u32, dpi: f32, state: &RenderState<'_>) {
@@ -457,7 +495,21 @@ impl Renderer {
                         continue;
                     }
                     card.y = card.y.round();
-                    self.draw_app_card(&rt, &brush, card, i, item, t, state.hover, state.anim_phase);
+                    let icon_bmp = item
+                        .launch_path
+                        .as_deref()
+                        .and_then(|p| self.get_or_load_icon(&rt, p));
+                    self.draw_app_card(
+                        &rt,
+                        &brush,
+                        card,
+                        i,
+                        item,
+                        icon_bmp.as_ref(),
+                        t,
+                        state.hover,
+                        state.anim_phase,
+                    );
                 }
 
                 if state.active_view == NavView::Discover {
@@ -494,6 +546,7 @@ impl Renderer {
 
             let hr = rt.EndDraw(None, None);
             if hr.is_err() {
+                self.icon_cache.clear();
                 self.target = None;
             }
         }
@@ -569,6 +622,7 @@ impl Renderer {
         card: Rect,
         index: usize,
         item: &AppItem,
+        icon_bmp: Option<&ID2D1Bitmap>,
         t: &ThemeTokens,
         hover: HitTarget,
         anim_phase: f32,
@@ -583,18 +637,36 @@ impl Renderer {
         );
         self.stroke_round_rect(rt, brush, card, 8.0, t.border_card, 1.0);
 
-        // Monogram icon badge.
+        // App icon (real extracted exe/lnk icon when installed, else crisp brand/monogram badge).
         let badge_rect = Rect::new(card.x + 16.0, card.y + 17.0, 48.0, 48.0);
-        let badge_color = argb_to_color_f(item.catalog.accent_argb(t.accent_argb));
-        self.fill_round_rect(rt, brush, badge_rect, 11.0, badge_color);
-        self.draw_text(
-            rt,
-            brush,
-            &item.catalog.effective_badge(),
-            &self.fmt_badge,
-            badge_rect,
-            t.text_on_accent,
-        );
+        if let Some(bmp) = icon_bmp {
+            unsafe {
+                rt.DrawBitmap(
+                    bmp,
+                    Some(&to_d2d_rect(badge_rect)),
+                    1.0,
+                    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                    None,
+                );
+            }
+        } else if item.catalog.id.eq_ignore_ascii_case("rust-app-manager") {
+            self.fill_round_rect(rt, brush, badge_rect, 11.0, t.accent);
+            self.fill_round_rect(rt, brush, Rect::new(badge_rect.x + 11.0, badge_rect.y + 11.0, 11.0, 11.0), 2.5, t.text_on_accent);
+            self.fill_round_rect(rt, brush, Rect::new(badge_rect.x + 26.0, badge_rect.y + 11.0, 11.0, 11.0), 2.5, argb_to_color_f(0xFF7D_D3FC));
+            self.fill_round_rect(rt, brush, Rect::new(badge_rect.x + 11.0, badge_rect.y + 26.0, 11.0, 11.0), 2.5, t.text_on_accent);
+            self.fill_round_rect(rt, brush, Rect::new(badge_rect.x + 26.0, badge_rect.y + 26.0, 11.0, 11.0), 2.5, t.text_on_accent);
+        } else {
+            let badge_color = argb_to_color_f(item.catalog.accent_argb(t.accent_argb));
+            self.fill_round_rect(rt, brush, badge_rect, 11.0, badge_color);
+            self.draw_text(
+                rt,
+                brush,
+                &item.catalog.effective_badge(),
+                &self.fmt_badge,
+                badge_rect,
+                t.text_on_accent,
+            );
+        }
 
         let (primary_rect, overflow_rect) = card_action_rects(card);
         let text_x = badge_rect.right() + 16.0;
