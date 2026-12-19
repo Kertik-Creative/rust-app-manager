@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Rust App Manager — Store &amp; Grades Dashboard</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #161922;
+    --card: #1c202b;
+    --card-hover: #222736;
+    --border: #2a3142;
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --green: #16a34a;
+    --amber: #d97706;
+    --red: #dc2626;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 16px 28px; border-bottom: 1px solid var(--border); background: var(--panel);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-icon {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: linear-gradient(135deg, #5b5fc7, #0078d4);
+    display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 7px;
+  }
+  .brand-icon span { background: #fff; border-radius: 2px; }
+  .brand-icon span:nth-child(2) { background: #7dd3fc; }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  .brand small { color: var(--muted); font-size: 12px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, .btn {
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: .15s; text-decoration: none;
+  }
+  button:hover, .btn:hover { background: var(--card-hover); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); }
+  button.danger { color: #f87171; border-color: rgba(248,113,113,.3); }
+  button.danger:hover { background: rgba(220,38,38,.15); }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 28px 60px; }
+  .stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px; margin-bottom: 22px;
+  }
+  .stat {
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px 18px;
+  }
+  .stat .label { color: var(--muted); font-size: 12px; }
+  .stat .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar input {
+    background: var(--card); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 12px; border-radius: 8px; width: 280px; font-size: 13px;
+  }
+  .app-list { display: flex; flex-direction: column; gap: 10px; }
+  .app-card {
+    display: flex; align-items: center; gap: 16px;
+    background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px 18px; transition: .12s;
+  }
+  .app-card:hover { background: var(--card-hover); }
+  .app-icon {
+    width: 48px; height: 48px; border-radius: 11px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 18px; color: #fff; overflow: hidden; background: #2d3548;
+  }
+  .app-icon img { width: 100%; height: 100%; object-fit: contain; }
+  .app-info { flex: 1; min-width: 0; }
+  .title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .title-row strong { font-size: 15px; }
+  .pill {
+    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px;
+    background: rgba(255,255,255,.07); color: var(--muted);
+  }
+  .pill.grade-aplus, .pill.grade-a { background: var(--green); color: #fff; }
+  .pill.grade-b { background: #0284c7; color: #fff; }
+  .pill.grade-c { background: var(--amber); color: #fff; }
+  .pill.grade-d { background: var(--red); color: #fff; }
+  .pill.grade-auto { background: rgba(59,130,246,.2); color: #93c5fd; }
+  .pill.featured { background: rgba(234,179,8,.18); color: #fde047; }
+  .app-sub { color: var(--muted); font-size: 13px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-actions { display: flex; gap: 6px; align-items: center; }
+  .card-actions select {
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    padding: 6px 8px; border-radius: 7px; font-size: 12px; font-weight: 600;
+  }
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; padding: 10px 16px; border-radius: 8px;
+    background: #1f2937; border: 1px solid var(--border); font-size: 13px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.45); display: none; z-index: 50;
+  }
+  .toast.ok { border-color: var(--green); color: #86efac; }
+  .toast.err { border-color: var(--red); color: #fca5a5; }
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.68); display: flex;
+    align-items: center; justify-content: center; z-index: 40; padding: 20px;
+  }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    width: 100%; max-width: 640px; max-height: 90vh; overflow-y: auto; padding: 22px 24px;
+  }
+  .modal h2 { margin: 0 0 16px; font-size: 18px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .field input, .field select, .field textarea {
+    background: var(--card); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 10px; border-radius: 8px; font-size: 13px; font-family: inherit;
+  }
+  .field textarea { resize: vertical; min-height: 58px; }
+  .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .hidden { display: none !important; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } .app-card { flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+
+<div id="loginOverlay" class="overlay">
+  <div class="modal" style="max-width:380px;">
+    <h2>Sign in to Dashboard</h2>
+    <p style="color:var(--muted);font-size:13px;margin-top:-6px;">Enter your admin token to manage <code>catalog.json</code> and app grades.</p>
+    <div class="field">
+      <label for="tokenInput">Admin Token</label>
+      <input id="tokenInput" type="password" placeholder="Paste dashboard token..." />
+    </div>
+    <div class="modal-footer">
+      <button class="primary" onclick="login()">Sign In</button>
+    </div>
+  </div>
+</div>
+
+<header>
+  <div class="brand">
+    <div class="brand-icon"><span></span><span></span><span></span><span></span></div>
+    <div>
+      <h1>Rust App Manager Dashboard</h1>
+      <small>Store catalog &amp; grade manager &middot; live endpoint: <a href="/catalog.json" target="_blank" style="color:#93c5fd;">/catalog.json</a></small>
+    </div>
+  </div>
+  <div class="actions">
+    <button onclick="syncFromGitHub()">Sync GitHub</button>
+    <button onclick="downloadCatalog()">Export JSON</button>
+    <button onclick="openEditor(-1)">+ Add App</button>
+    <button class="primary" onclick="saveCatalog()">Save Changes</button>
+  </div>
+</header>
+
+<main>
+  <div class="stats" id="statsBar"></div>
+  <div class="toolbar">
+    <input id="filterInput" placeholder="Filter apps..." oninput="render()" />
+    <span id="dirtyIndicator" style="font-size:12px;color:var(--muted);">All changes saved</span>
+  </div>
+  <div class="app-list" id="appList"></div>
+</main>
+
+<div id="editorOverlay" class="overlay hidden">
+  <div class="modal">
+    <h2 id="editorTitle">Edit App</h2>
+    <div class="grid">
+      <div class="field"><label>App ID</label><input id="f_id" placeholder="rust-explorer" /></div>
+      <div class="field"><label>Display Name</label><input id="f_name" placeholder="Rust Explorer" /></div>
+      <div class="field full"><label>Tagline</label><input id="f_tagline" placeholder="Short one-line description" /></div>
+      <div class="field full"><label>Description</label><textarea id="f_desc"></textarea></div>
+      <div class="field"><label>Category</label><input id="f_category" placeholder="Utilities / Developer / Productivity / Media" /></div>
+      <div class="field"><label>Monogram Badge</label><input id="f_badge" maxlength="2" placeholder="E" /></div>
+      <div class="field"><label>Accent Color</label><input id="f_accent" type="color" value="#0078D4" style="height:36px;padding:2px;" /></div>
+      <div class="field"><label>Source Type</label>
+        <select id="f_source_type" onchange="toggleSourceFields()">
+          <option value="github_release">GitHub Release</option>
+          <option value="winget">winget (+ macOS brew / direct)</option>
+          <option value="homebrew">Homebrew only</option>
+        </select>
+      </div>
+      <div class="field full"><label>Icon URL (HTTPS PNG)</label><input id="f_icon_url" placeholder="https://raw.githubusercontent.com/.../icons/app.png" /></div>
+      <div class="field full"><label>Homepage URL</label><input id="f_homepage" placeholder="https://github.com/..." /></div>
+      <div class="field"><label>Grade Override</label>
+        <select id="f_grade">
+          <option value="">Auto (computed live)</option>
+          <option value="A+">A+</option>
+          <option value="A">A</option>
+          <option value="B">B</option>
+          <option value="C">C</option>
+          <option value="D">D</option>
+        </select>
+      </div>
+      <div class="field"><label>Grade Note (optional)</label><input id="f_grade_note" placeholder="e.g. Verified signed build" /></div>
+      <div class="field full" style="flex-direction:row;align-items:center;gap:8px;">
+        <input id="f_featured" type="checkbox" style="width:auto;" />
+        <label for="f_featured" style="margin:0;">Featured app</label>
+      </div>
+    </div>
+
+    <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+    <div id="ghFields" class="grid">
+      <div class="field"><label>GitHub Owner</label><input id="f_gh_owner" placeholder="Kertik-Creative" /></div>
+      <div class="field"><label>GitHub Repo</label><input id="f_gh_repo" placeholder="rust-explorer" /></div>
+      <div class="field"><label>Windows Asset Name</label><input id="f_gh_asset" placeholder="rust-explorer-setup.exe" /></div>
+      <div class="field"><label>Windows Uninstall Key</label><input id="f_gh_key" placeholder="RustExplorer" /></div>
+      <div class="field"><label>macOS Asset Name</label><input id="f_gh_mac_asset" placeholder="mac-explorer-setup" /></div>
+      <div class="field"><label>macOS App / CLI Name</label><input id="f_gh_mac_app" placeholder="Mac Explorer.app" /></div>
+    </div>
+    <div id="wgFields" class="grid hidden">
+      <div class="field"><label>winget Package ID</label><input id="f_wg_id" placeholder="Microsoft.VisualStudioCode" /></div>
+      <div class="field"><label>Homebrew Cask / Formula</label><input id="f_wg_brew" placeholder="visual-studio-code" /></div>
+      <div class="field full"><label>macOS Direct URL (no Homebrew)</label><input id="f_wg_direct" placeholder="https://..." /></div>
+      <div class="field"><label>macOS Direct Type</label>
+        <select id="f_wg_direct_type"><option value="">Auto</option><option value="zip">zip</option><option value="dmg">dmg</option><option value="pkg">pkg</option></select>
+      </div>
+      <div class="field"><label>macOS Direct Version</label><input id="f_wg_direct_ver" placeholder="3.0.21" /></div>
+    </div>
+
+    <div class="modal-footer">
+      <button onclick="closeEditor()">Cancel</button>
+      <button class="primary" onclick="applyEditor()">Apply</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+let token = sessionStorage.getItem("ram_token") || "";
+let catalog = { schema_version: 1, name: "Kertik-Creative App Catalog", apps: [] };
+let editingIndex = -1;
+let dirty = false;
+
+function toast(msg, isErr = false) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.className = "toast " + (isErr ? "err" : "ok");
+  el.style.display = "block";
+  setTimeout(() => el.style.display = "none", 3200);
+}
+
+function setDirty(v) {
+  dirty = v;
+  const el = document.getElementById("dirtyIndicator");
+  el.textContent = v ? "Unsaved changes — click Save Changes to publish" : "All changes saved";
+  el.style.color = v ? "#fde047" : "var(--muted)";
+}
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({ "Authorization": "Bearer " + token }, opts.headers || {});
+  const res = await fetch(path, Object.assign({}, opts, { headers }));
+  if (res.status === 401) {
+    sessionStorage.removeItem("ram_token");
+    document.getElementById("loginOverlay").classList.remove("hidden");
+    throw new Error("Unauthorized");
+  }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+
+async function login() {
+  token = document.getElementById("tokenInput").value.trim();
+  try {
+    await api("/api/auth");
+    sessionStorage.setItem("ram_token", token);
+    document.getElementById("loginOverlay").classList.add("hidden");
+    await loadCatalog();
+  } catch (e) {
+    toast("Invalid admin token", true);
+  }
+}
+
+async function loadCatalog() {
+  try {
+    const data = await api("/api/catalog");
+    catalog = data.catalog;
+    setDirty(false);
+    render();
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+function gradeClass(g) {
+  if (!g) return "grade-auto";
+  return "grade-" + g.toLowerCase().replace("+", "plus");
+}
+
+function render() {
+  const apps = catalog.apps || [];
+  const q = document.getElementById("filterInput").value.trim().toLowerCase();
+  const winCount = apps.filter(a => a.source?.type === "github_release" || a.source?.type === "winget").length;
+  const macCount = apps.filter(a => a.source?.type === "github_release" || a.source?.brew_cask || a.source?.brew_formula || a.source?.macos_direct_url).length;
+  const overrides = apps.filter(a => a.grade_override).length;
+
+  document.getElementById("statsBar").innerHTML = `
+    <div class="stat"><div class="label">Total Apps</div><div class="val">${apps.length}</div></div>
+    <div class="stat"><div class="label">Featured</div><div class="val">${apps.filter(a => a.featured).length}</div></div>
+    <div class="stat"><div class="label">Windows Ready</div><div class="val">${winCount}</div></div>
+    <div class="stat"><div class="label">macOS Ready</div><div class="val">${macCount}</div></div>
+    <div class="stat"><div class="label">Grade Overrides</div><div class="val">${overrides}</div></div>
+  `;
+
+  const list = document.getElementById("appList");
+  list.innerHTML = "";
+  apps.forEach((app, idx) => {
+    const hay = `${app.id} ${app.name} ${app.tagline || ""} ${app.category || ""}`.toLowerCase();
+    if (q && !hay.includes(q)) return;
+
+    const g = app.grade_override || "";
+    const iconHtml = app.icon_url
+      ? `<img src="${app.icon_url}" alt="" onerror="this.remove()" />`
+      : (app.badge || app.name.slice(0, 1)).toUpperCase();
+
+    const card = document.createElement("div");
+    card.className = "app-card";
+    card.innerHTML = `
+      <div class="app-icon" style="background:${app.accent || "#3b82f6"}">${iconHtml}</div>
+      <div class="app-info">
+        <div class="title-row">
+          <strong>${escapeHtml(app.name)}</strong>
+          <span class="pill">${escapeHtml(app.source?.type || "")}</span>
+          <span class="pill">${escapeHtml(app.category || "Utilities")}</span>
+          <span class="pill ${gradeClass(g)}">${g ? g : "Auto"}</span>
+          ${app.featured ? '<span class="pill featured">Featured</span>' : ""}
+        </div>
+        <div class="app-sub">${escapeHtml(app.tagline || app.description || "")}${app.grade_note ? " · Note: " + escapeHtml(app.grade_note) : ""}</div>
+      </div>
+      <div class="card-actions">
+        <select title="Quick grade override" onchange="setQuickGrade(${idx}, this.value)">
+          <option value="" ${g === "" ? "selected" : ""}>Auto</option>
+          ${["A+", "A", "B", "C", "D"].map(x => `<option value="${x}" ${g === x ? "selected" : ""}>${x}</option>`).join("")}
+        </select>
+        <button onclick="moveApp(${idx}, -1)" title="Move up">↑</button>
+        <button onclick="moveApp(${idx}, 1)" title="Move down">↓</button>
+        <button onclick="openEditor(${idx})">Edit</button>
+        <button class="danger" onclick="deleteApp(${idx})">Delete</button>
+      </div>
+    `;
+    list.appendChild(card);
+  });
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+function setQuickGrade(idx, val) {
+  if (val) catalog.apps[idx].grade_override = val;
+  else delete catalog.apps[idx].grade_override;
+  setDirty(true);
+  render();
+}
+
+function moveApp(idx, delta) {
+  const next = idx + delta;
+  if (next < 0 || next >= catalog.apps.length) return;
+  const tmp = catalog.apps[idx];
+  catalog.apps[idx] = catalog.apps[next];
+  catalog.apps[next] = tmp;
+  setDirty(true);
+  render();
+}
+
+function deleteApp(idx) {
+  const app = catalog.apps[idx];
+  if (!confirm(`Remove "${app.name}" from catalog?`)) return;
+  catalog.apps.splice(idx, 1);
+  setDirty(true);
+  render();
+}
+
+function toggleSourceFields() {
+  const t = document.getElementById("f_source_type").value;
+  document.getElementById("ghFields").classList.toggle("hidden", t !== "github_release");
+  document.getElementById("wgFields").classList.toggle("hidden", t === "github_release");
+}
+
+function openEditor(idx) {
+  editingIndex = idx;
+  const app = idx >= 0 ? catalog.apps[idx] : {
+    id: "", name: "", tagline: "", description: "", category: "Utilities",
+    badge: "", accent: "#0078D4", icon_url: "", homepage: "", featured: false,
+    source: { type: "github_release", owner: "Kertik-Creative", repo: "" }
+  };
+  document.getElementById("editorTitle").textContent = idx >= 0 ? `Edit ${app.name}` : "Add New App";
+  document.getElementById("f_id").value = app.id || "";
+  document.getElementById("f_name").value = app.name || "";
+  document.getElementById("f_tagline").value = app.tagline || "";
+  document.getElementById("f_desc").value = app.description || "";
+  document.getElementById("f_category").value = app.category || "Utilities";
+  document.getElementById("f_badge").value = app.badge || "";
+  document.getElementById("f_accent").value = (app.accent && app.accent.length === 7) ? app.accent : "#0078D4";
+  document.getElementById("f_icon_url").value = app.icon_url || "";
+  document.getElementById("f_homepage").value = app.homepage || "";
+  document.getElementById("f_grade").value = app.grade_override || "";
+  document.getElementById("f_grade_note").value = app.grade_note || "";
+  document.getElementById("f_featured").checked = !!app.featured;
+
+  const src = app.source || { type: "github_release" };
+  document.getElementById("f_source_type").value = src.type || "github_release";
+  document.getElementById("f_gh_owner").value = src.owner || "";
+  document.getElementById("f_gh_repo").value = src.repo || "";
+  document.getElementById("f_gh_asset").value = src.asset_name || "";
+  document.getElementById("f_gh_key").value = src.uninstall_key || "";
+  document.getElementById("f_gh_mac_asset").value = src.macos_asset_name || "";
+  document.getElementById("f_gh_mac_app").value = src.macos_app_name || src.macos_cli_name || "";
+
+  document.getElementById("f_wg_id").value = src.package_id || "";
+  document.getElementById("f_wg_brew").value = src.brew_cask || src.brew_formula || "";
+  document.getElementById("f_wg_direct").value = src.macos_direct_url || "";
+  document.getElementById("f_wg_direct_type").value = src.macos_direct_type || "";
+  document.getElementById("f_wg_direct_ver").value = src.macos_direct_version || "";
+
+  toggleSourceFields();
+  document.getElementById("editorOverlay").classList.remove("hidden");
+}
+
+function closeEditor() {
+  document.getElementById("editorOverlay").classList.add("hidden");
+}
+
+function applyEditor() {
+  const existing = editingIndex >= 0 ? catalog.apps[editingIndex] : {};
+  const id = document.getElementById("f_id").value.trim();
+  const name = document.getElementById("f_name").value.trim();
+  if (!id || !name) { toast("ID and Name are required.", true); return; }
+
+  const srcType = document.getElementById("f_source_type").value;
+  let source = Object.assign({}, existing.source || {}, { type: srcType });
+  if (srcType === "github_release") {
+    source.owner = document.getElementById("f_gh_owner").value.trim();
+    source.repo = document.getElementById("f_gh_repo").value.trim();
+    const asset = document.getElementById("f_gh_asset").value.trim();
+    const key = document.getElementById("f_gh_key").value.trim();
+    const macAsset = document.getElementById("f_gh_mac_asset").value.trim();
+    const macApp = document.getElementById("f_gh_mac_app").value.trim();
+    if (asset) source.asset_name = asset;
+    if (key) source.uninstall_key = key;
+    if (macAsset) source.macos_asset_name = macAsset;
+    if (macApp) {
+      if (macApp.endsWith(".app")) source.macos_app_name = macApp;
+      else source.macos_cli_name = macApp;
+    }
+  } else {
+    source.package_id = document.getElementById("f_wg_id").value.trim();
+    const brew = document.getElementById("f_wg_brew").value.trim();
+    const direct = document.getElementById("f_wg_direct").value.trim();
+    const dtype = document.getElementById("f_wg_direct_type").value;
+    const dver = document.getElementById("f_wg_direct_ver").value.trim();
+    if (brew) source.brew_cask = brew;
+    if (direct) source.macos_direct_url = direct;
+    if (dtype) source.macos_direct_type = dtype;
+    if (dver) source.macos_direct_version = dver;
+  }
+
+  const next = Object.assign({}, existing, {
+    id, name,
+    tagline: document.getElementById("f_tagline").value.trim(),
+    description: document.getElementById("f_desc").value.trim(),
+    category: document.getElementById("f_category").value.trim() || "Utilities",
+    badge: document.getElementById("f_badge").value.trim(),
+    accent: document.getElementById("f_accent").value,
+    homepage: document.getElementById("f_homepage").value.trim(),
+    featured: document.getElementById("f_featured").checked,
+    source
+  });
+  const icon = document.getElementById("f_icon_url").value.trim();
+  if (icon) next.icon_url = icon; else delete next.icon_url;
+  const grade = document.getElementById("f_grade").value;
+  if (grade) next.grade_override = grade; else delete next.grade_override;
+  const note = document.getElementById("f_grade_note").value.trim();
+  if (note) next.grade_note = note; else delete next.grade_note;
+
+  if (editingIndex >= 0) catalog.apps[editingIndex] = next;
+  else catalog.apps.push(next);
+  closeEditor();
+  setDirty(true);
+  render();
+}
+
+async function saveCatalog() {
+  try {
+    await api("/api/catalog", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(catalog)
+    });
+    setDirty(false);
+    toast("Saved catalog.json (live at /catalog.json)");
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function syncFromGitHub() {
+  if (!confirm("Replace current dashboard catalog with latest GitHub catalog.json?")) return;
+  try {
+    const res = await api("/api/sync", { method: "POST" });
+    catalog = res.catalog;
+    setDirty(false);
+    render();
+    toast("Synced latest catalog.json from GitHub");
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+function downloadCatalog() {
+  const blob = new Blob([JSON.stringify(catalog, null, 2) + "\n"], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "catalog.json";
+  a.click();
+}
+
+document.getElementById("tokenInput").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
+if (token) {
+  document.getElementById("loginOverlay").classList.add("hidden");
+  loadCatalog();
+}
+</script>
+</body>
+</html>
