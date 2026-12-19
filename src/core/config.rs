@@ -144,6 +144,7 @@ pub struct AppPaths {
     pub config_file: PathBuf,
     pub catalog_cache_file: PathBuf,
     pub release_cache_file: PathBuf,
+    pub icons_dir: PathBuf,
     pub download_dir: PathBuf,
 }
 
@@ -154,6 +155,7 @@ impl AppPaths {
             config_file: data_dir.join("config.json"),
             catalog_cache_file: data_dir.join("catalog_cache.json"),
             release_cache_file: data_dir.join("release_cache.json"),
+            icons_dir: data_dir.join("icons"),
             download_dir: temp_dir.join("rust-app-manager-downloads"),
             data_dir,
         }

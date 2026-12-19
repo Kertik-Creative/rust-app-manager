@@ -30,11 +30,13 @@ public struct CatalogApp: Codable, Equatable, Sendable, Identifiable {
     public let featured: Bool
     public let badge: String
     public let accent: String
+    public let iconURL: String?
     public let homepage: String
     public let source: AppSource
 
     enum CodingKeys: String, CodingKey {
         case id, name, tagline, description, category, featured, badge, accent, homepage, source
+        case iconURL = "icon_url"
     }
 
     public init(from decoder: Decoder) throws {
@@ -47,6 +49,7 @@ public struct CatalogApp: Codable, Equatable, Sendable, Identifiable {
         featured = try c.decodeIfPresent(Bool.self, forKey: .featured) ?? false
         badge = try c.decodeIfPresent(String.self, forKey: .badge) ?? ""
         accent = try c.decodeIfPresent(String.self, forKey: .accent) ?? "#007AFF"
+        iconURL = try c.decodeIfPresent(String.self, forKey: .iconURL)
         homepage = try c.decodeIfPresent(String.self, forKey: .homepage) ?? ""
         source = try c.decode(AppSource.self, forKey: .source)
     }
@@ -60,6 +63,7 @@ public struct CatalogApp: Codable, Equatable, Sendable, Identifiable {
         featured: Bool = false,
         badge: String = "",
         accent: String = "#007AFF",
+        iconURL: String? = nil,
         homepage: String = "",
         source: AppSource
     ) {
@@ -71,6 +75,7 @@ public struct CatalogApp: Codable, Equatable, Sendable, Identifiable {
         self.featured = featured
         self.badge = badge
         self.accent = accent
+        self.iconURL = iconURL
         self.homepage = homepage
         self.source = source
     }

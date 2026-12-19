@@ -83,6 +83,7 @@ public struct ManagerPaths: Sendable {
     public let configFile: URL
     public let catalogCacheFile: URL
     public let releaseCacheFile: URL
+    public let iconsDir: URL
     public let downloadDir: URL
 
     public static func resolve() -> ManagerPaths {
@@ -95,6 +96,7 @@ public struct ManagerPaths: Sendable {
             configFile: dataDir.appendingPathComponent("config.json"),
             catalogCacheFile: dataDir.appendingPathComponent("catalog_cache.json"),
             releaseCacheFile: dataDir.appendingPathComponent("release_cache.json"),
+            iconsDir: dataDir.appendingPathComponent("icons", isDirectory: true),
             downloadDir: tempDir.appendingPathComponent("mac-app-manager-downloads", isDirectory: true)
         )
     }

@@ -446,11 +446,19 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
         card.heightAnchor.constraint(equalToConstant: 78).isActive = true
 
         let badge: NSView
+        let cachedIconURL = controller.paths.iconsDir.appendingPathComponent("\(item.id).png")
         if let bundle = item.installedBundle {
             let iconView = NSImageView()
             let icon = NSWorkspace.shared.icon(forFile: bundle.url.path)
             icon.size = NSSize(width: 46, height: 46)
             iconView.image = icon
+            iconView.imageScaling = .scaleProportionallyUpOrDown
+            iconView.translatesAutoresizingMaskIntoConstraints = false
+            badge = iconView
+        } else if let remoteImg = NSImage(contentsOf: cachedIconURL) {
+            let iconView = NSImageView()
+            remoteImg.size = NSSize(width: 46, height: 46)
+            iconView.image = remoteImg
             iconView.imageScaling = .scaleProportionallyUpOrDown
             iconView.translatesAutoresizingMaskIntoConstraints = false
             badge = iconView

@@ -817,6 +817,7 @@ impl AppWindowState {
             winget_search_error: self.winget_search_error.as_deref(),
             config: &self.config,
             data_dir_str: &data_dir_str,
+            icons_dir: &self.paths.icons_dir,
         };
         self.renderer
             .render(self.hwnd, width_px, height_px, self.dpi, &state);

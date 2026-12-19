@@ -47,6 +47,8 @@ pub struct CatalogApp {
     #[serde(default)]
     pub accent: String,
     #[serde(default)]
+    pub icon_url: Option<String>,
+    #[serde(default)]
     pub homepage: String,
     pub source: AppSource,
 }
@@ -146,6 +148,7 @@ impl CatalogApp {
             featured: false,
             badge,
             accent: "#6366F1".to_string(),
+            icon_url: None,
             homepage: format!("https://github.com/{owner}/{repo}"),
             source: AppSource::GithubRelease(GithubSource {
                 owner,
@@ -186,6 +189,7 @@ impl CatalogApp {
             featured: false,
             badge,
             accent: "#0284C7".to_string(),
+            icon_url: None,
             homepage: String::new(),
             source: AppSource::Winget(WingetSource {
                 package_id: pkg,

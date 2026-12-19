@@ -1,6 +1,6 @@
 [package]
 name = "rust-app-manager"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 
 [lib]
@@ -29,6 +29,7 @@ windows = { version = "0.62", features = [
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
+    "Win32_Graphics_Imaging",
     "Win32_Networking_WinHttp",
     "Win32_Security",
     "Win32_Security_Authorization",

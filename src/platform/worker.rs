@@ -286,6 +286,20 @@ pub fn spawn_refresh(
             items.push(item);
         }
 
+        // 6. Cache catalog icon PNGs locally for apps that specify icon_url (covers uninstalled apps & Rust Explorer).
+        let dummy_cancel = AtomicBool::new(false);
+        let _ = fs::create_dir_all(&paths.icons_dir);
+        for item in &items {
+            if let Some(icon_url) = item.catalog.icon_url.as_deref() {
+                if icon_url.starts_with("https://") {
+                    let dest = paths.icons_dir.join(format!("{}.png", item.catalog.id));
+                    if !dest.exists() {
+                        let _ = http_download_file(icon_url, &dest, &dummy_cancel, |_, _| {});
+                    }
+                }
+            }
+        }
+
         if cache_dirty {
             let _ = release_cache.save(&paths.release_cache_file);
         }

@@ -229,6 +229,20 @@ public final class AppController {
                 try? releaseCache.save(to: paths.releaseCacheFile)
             }
 
+            // 4. Cache catalog icon PNGs locally for uninstalled apps & remote icons.
+            try? FileManager.default.createDirectory(at: paths.iconsDir, withIntermediateDirectories: true)
+            for item in refreshedItems {
+                if let urlStr = item.catalog.iconURL, urlStr.hasPrefix("https://"), let iconURL = URL(string: urlStr) {
+                    let dest = paths.iconsDir.appendingPathComponent("\(item.id).png")
+                    if !FileManager.default.fileExists(atPath: dest.path) {
+                        if let (data, status) = try? Self.httpGetSync(url: iconURL, accept: "image/png"),
+                           (200...299).contains(status), !data.isEmpty {
+                            try? data.write(to: dest, options: .atomic)
+                        }
+                    }
+                }
+            }
+
             DispatchQueue.main.async {
                 let busyStates = Dictionary(uniqueKeysWithValues: self.items.compactMap { it -> (String, AppStatus)? in
                     it.status.isBusy ? (it.id, it.status) : nil
@@ -567,7 +581,7 @@ public final class AppController {
     private static func httpGetSync(url: URL, accept: String) throws -> (Data, Int) {
         var req = URLRequest(url: url, timeoutInterval: 20)
         req.setValue(accept, forHTTPHeaderField: "Accept")
-        req.setValue("mac-app-manager/0.2.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("mac-app-manager/0.2.1", forHTTPHeaderField: "User-Agent")
         let sem = DispatchSemaphore(value: 0)
         var result: Result<(Data, Int), Error>?
         URLSession.shared.dataTask(with: req) { data, resp, err in
@@ -586,7 +600,7 @@ public final class AppController {
     private static func downloadFileSync(url: URL, onProgress: @escaping (Int64, Int64) -> Void) throws -> Data {
         var req = URLRequest(url: url, timeoutInterval: 120)
         req.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-        req.setValue("mac-app-manager/0.2.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("mac-app-manager/0.2.1", forHTTPHeaderField: "User-Agent")
         let sem = DispatchSemaphore(value: 0)
         var result: Result<Data, Error>?
         let delegate = DownloadDelegate(onProgress: onProgress) { res in

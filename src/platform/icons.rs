@@ -5,16 +5,75 @@ use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, SelectObject, BITMAPINFO,
     BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
 };
+use windows::Win32::Graphics::Imaging::{
+    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory,
+    WICBitmapDitherTypeNone, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnLoad,
+};
+use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+use windows::Win32::Foundation::GENERIC_READ;
 use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, DrawIconEx, DI_NORMAL};
 
-use crate::platform::to_wide_null;
+use crate::platform::{to_wide_null, StaComGuard};
 
 /// Extracted icon pixel data in premultiplied BGRA format suitable for Direct2D bitmaps.
 pub struct ExtractedIcon {
     pub width: u32,
     pub height: u32,
     pub bgra: Vec<u8>,
+}
+
+/// Decodes a PNG (or ICO/BMP/JPEG) image file into premultiplied BGRA via WIC.
+pub fn decode_png_icon(path: &Path) -> Option<ExtractedIcon> {
+    if !path.exists() {
+        return None;
+    }
+    let _com = StaComGuard::new();
+    let factory: IWICImagingFactory =
+        unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()? };
+    let wide = to_wide_null(path.as_os_str());
+    let decoder = unsafe {
+        factory
+            .CreateDecoderFromFilename(
+                PCWSTR(wide.as_ptr()),
+                None,
+                GENERIC_READ,
+                WICDecodeMetadataCacheOnLoad,
+            )
+            .ok()?
+    };
+    let frame = unsafe { decoder.GetFrame(0).ok()? };
+    let converter = unsafe { factory.CreateFormatConverter().ok()? };
+    unsafe {
+        converter
+            .Initialize(
+                &frame,
+                &GUID_WICPixelFormat32bppPBGRA,
+                WICBitmapDitherTypeNone,
+                None,
+                0.0,
+                WICBitmapPaletteTypeCustom,
+            )
+            .ok()?;
+    }
+    let mut w = 0u32;
+    let mut h = 0u32;
+    unsafe {
+        converter.GetSize(&mut w, &mut h).ok()?;
+    }
+    if w == 0 || h == 0 || w > 1024 || h > 1024 {
+        return None;
+    }
+    let stride = w * 4;
+    let mut bgra = vec![0u8; (stride * h) as usize];
+    unsafe {
+        converter.CopyPixels(std::ptr::null(), stride, &mut bgra).ok()?;
+    }
+    Some(ExtractedIcon {
+        width: w,
+        height: h,
+        bgra,
+    })
 }
 
 /// Extracts the shell icon for an `.exe`, `.lnk`, or `.ico` file and renders it into

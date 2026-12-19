@@ -11,6 +11,7 @@
       "featured": true,
       "badge": "E",
       "accent": "#0078D4",
+      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/rust-explorer.png",
       "homepage": "https://github.com/Kertik-Creative/rust-explorer",
       "source": {
         "type": "github_release",
@@ -38,6 +39,7 @@
       "featured": true,
       "badge": "N",
       "accent": "#0F7B6C",
+      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/rust-notepad.png",
       "homepage": "https://github.com/Kertik-Creative/rust-notepad",
       "source": {
         "type": "github_release",
@@ -65,6 +67,7 @@
       "featured": true,
       "badge": "S",
       "accent": "#C2410C",
+      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/rust-snip.png",
       "homepage": "https://github.com/Kertik-Creative/rust-snip",
       "source": {
         "type": "github_release",
@@ -92,6 +95,7 @@
       "featured": false,
       "badge": "M",
       "accent": "#5B5FC7",
+      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/rust-app-manager.png",
       "homepage": "https://github.com/Kertik-Creative/rust-app-manager",
       "source": {
         "type": "github_release",
@@ -120,6 +124,7 @@
       "featured": false,
       "badge": "G",
       "accent": "#F05032",
+      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/git.png",
       "homepage": "https://git-scm.com",
       "source": {
         "type": "winget",
@@ -136,6 +141,7 @@
       "featured": false,
       "badge": "VS",
       "accent": "#007ACC",
+      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/vscode.png",
       "homepage": "https://code.visualstudio.com",
       "source": {
         "type": "winget",
@@ -153,6 +159,7 @@
       "featured": false,
       "badge": "PT",
       "accent": "#0067C0",
+      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/powertoys.png",
       "homepage": "https://learn.microsoft.com/windows/powertoys/",
       "source": {
         "type": "winget",
@@ -168,6 +175,7 @@
       "featured": false,
       "badge": "7z",
       "accent": "#334155",
+      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/7zip.png",
       "homepage": "https://www.7-zip.org",
       "source": {
         "type": "winget",
@@ -184,6 +192,7 @@
       "featured": false,
       "badge": "V",
       "accent": "#EA580C",
+      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/vlc.png",
       "homepage": "https://www.videolan.org/vlc/",
       "source": {
         "type": "winget",

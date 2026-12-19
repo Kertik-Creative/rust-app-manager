@@ -27,7 +27,7 @@ use crate::core::catalog::AppSource;
 use crate::core::config::AppConfig;
 use crate::core::state::{AppItem, AppStatus, JobQueue, NavView};
 use crate::core::winget::WingetPackage;
-use crate::platform::icons::extract_file_icon;
+use crate::platform::icons::{decode_png_icon, extract_file_icon, ExtractedIcon};
 use crate::ui::layout::{card_action_rects, card_rect, AppLayout, HitTarget, Rect, CONTENT_PAD_X};
 use crate::ui::theme::{argb_to_color_f, ThemeTokens};
 
@@ -56,6 +56,7 @@ pub struct RenderState<'a> {
     pub winget_search_error: Option<&'a str>,
     pub config: &'a AppConfig,
     pub data_dir_str: &'a str,
+    pub icons_dir: &'a Path,
 }
 
 pub struct Renderer {
@@ -230,12 +231,30 @@ impl Renderer {
         self.target = None;
     }
 
-    fn get_or_load_icon(&mut self, rt: &ID2D1HwndRenderTarget, path: &Path) -> Option<ID2D1Bitmap> {
-        let key = path.to_string_lossy().to_ascii_lowercase();
+    fn get_or_load_icon(
+        &mut self,
+        rt: &ID2D1HwndRenderTarget,
+        app_id: &str,
+        icons_dir: &Path,
+        launch_path: Option<&Path>,
+    ) -> Option<ID2D1Bitmap> {
+        let cached_png = icons_dir.join(format!("{app_id}.png"));
+        let key = if cached_png.exists() {
+            format!("png:{}", cached_png.to_string_lossy().to_ascii_lowercase())
+        } else if let Some(p) = launch_path {
+            format!("exe:{}", p.to_string_lossy().to_ascii_lowercase())
+        } else {
+            return None;
+        };
         if let Some(cached) = self.icon_cache.get(&key) {
             return cached.clone();
         }
-        let bitmap = extract_file_icon(path, 64).and_then(|icon| {
+        let extracted: Option<ExtractedIcon> = if cached_png.exists() {
+            decode_png_icon(&cached_png)
+        } else {
+            launch_path.and_then(|p| extract_file_icon(p, 64))
+        };
+        let bitmap = extracted.and_then(|icon| {
             let props = D2D1_BITMAP_PROPERTIES {
                 pixelFormat: D2D1_PIXEL_FORMAT {
                     format: DXGI_FORMAT_B8G8R8A8_UNORM,
@@ -495,10 +514,12 @@ impl Renderer {
                         continue;
                     }
                     card.y = card.y.round();
-                    let icon_bmp = item
-                        .launch_path
-                        .as_deref()
-                        .and_then(|p| self.get_or_load_icon(&rt, p));
+                    let icon_bmp = self.get_or_load_icon(
+                        &rt,
+                        &item.catalog.id,
+                        state.icons_dir,
+                        item.launch_path.as_deref(),
+                    );
                     self.draw_app_card(
                         &rt,
                         &brush,
