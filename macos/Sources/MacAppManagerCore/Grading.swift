@@ -18,8 +18,29 @@ public enum AppGrading {
         isManagedPackage: Bool,
         hasIcon: Bool,
         hasHomepage: Bool,
-        supportsWaitPid: Bool
+        supportsWaitPid: Bool,
+        gradeOverride: String? = nil,
+        gradeNote: String? = nil
     ) -> AppGrade {
+        if let raw = gradeOverride?.trimmingCharacters(in: .whitespacesAndNewlines) {
+            let mapped: (String, Int, String)?
+            switch raw {
+            case "A+": mapped = ("A+", 98, "#16A34A")
+            case "A":  mapped = ("A", 90, "#16A34A")
+            case "B":  mapped = ("B", 78, "#0284C7")
+            case "C":  mapped = ("C", 60, "#D97706")
+            case "D":  mapped = ("D", 35, "#DC2626")
+            default:   mapped = nil
+            }
+            if let (letter, score, hex) = mapped {
+                var reasons = ["Catalog override: \(letter)"]
+                if let note = gradeNote?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
+                    reasons.append("Note: \(note)")
+                }
+                return AppGrade(letter: letter, score: score, hexColor: hex, reasons: reasons)
+            }
+        }
+
         var score = 50
         var reasons = ["Base catalog score: 50"]
 

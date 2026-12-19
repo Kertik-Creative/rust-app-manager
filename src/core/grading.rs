@@ -12,6 +12,30 @@ pub struct AppGrade {
 /// Computes an objective, deterministic quality/health grade (`A+`, `A`, `B`, `C`, `D`)
 /// for an app using real live metadata, integrity, update hygiene, and status signals.
 pub fn compute_app_grade(item: &AppItem) -> AppGrade {
+    if let Some(raw_override) = item.catalog.grade_override.as_deref() {
+        let g = raw_override.trim();
+        let mapped = match g {
+            "A+" => Some(("A+", 98u8, 0xFF16_A34A)),
+            "A" => Some(("A", 90u8, 0xFF16_A34A)),
+            "B" => Some(("B", 78u8, 0xFF02_84C7)),
+            "C" => Some(("C", 60u8, 0xFFD9_7706)),
+            "D" => Some(("D", 35u8, 0xFFDC_2626)),
+            _ => None,
+        };
+        if let Some((letter, score, color_argb)) = mapped {
+            let mut reasons = vec![format!("Catalog override: {letter}")];
+            if let Some(note) = item.catalog.grade_note.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                reasons.push(format!("Note: {note}"));
+            }
+            return AppGrade {
+                letter,
+                score,
+                color_argb,
+                reasons,
+            };
+        }
+    }
+
     let mut score: i32 = 50;
     let mut reasons = vec!["Base catalog score: 50".to_string()];
 
@@ -135,6 +159,25 @@ mod tests {
         let g = compute_app_grade(&item);
         assert_eq!(g.letter, "A+");
         assert_eq!(g.score, 100);
+    }
+
+    #[test]
+    fn honors_grade_override_and_note() {
+        let mut app = load_bundled_catalog()
+            .apps
+            .into_iter()
+            .find(|a| a.id == "git")
+            .unwrap();
+        app.grade_override = Some("A+".into());
+        app.grade_note = Some("Curated essential tool".into());
+        let mut item = AppItem::new(app, false);
+        item.status = AppStatus::Failed {
+            message: "ignored by override".into(),
+        };
+        let g = compute_app_grade(&item);
+        assert_eq!(g.letter, "A+");
+        assert_eq!(g.score, 98);
+        assert!(g.reasons.iter().any(|r| r.contains("Curated essential tool")));
     }
 
     #[test]

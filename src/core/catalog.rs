@@ -49,6 +49,10 @@ pub struct CatalogApp {
     #[serde(default)]
     pub icon_url: Option<String>,
     #[serde(default)]
+    pub grade_override: Option<String>,
+    #[serde(default)]
+    pub grade_note: Option<String>,
+    #[serde(default)]
     pub homepage: String,
     pub source: AppSource,
 }
@@ -149,6 +153,8 @@ impl CatalogApp {
             badge,
             accent: "#6366F1".to_string(),
             icon_url: None,
+            grade_override: None,
+            grade_note: None,
             homepage: format!("https://github.com/{owner}/{repo}"),
             source: AppSource::GithubRelease(GithubSource {
                 owner,
@@ -190,6 +196,8 @@ impl CatalogApp {
             badge,
             accent: "#0284C7".to_string(),
             icon_url: None,
+            grade_override: None,
+            grade_note: None,
             homepage: String::new(),
             source: AppSource::Winget(WingetSource {
                 package_id: pkg,

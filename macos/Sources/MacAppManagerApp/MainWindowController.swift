@@ -653,7 +653,9 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
             isManagedPackage: controller.brewPath != nil && item.catalog.isHomebrew,
             hasIcon: item.catalog.iconURL?.hasPrefix("https://") == true,
             hasHomepage: !item.catalog.homepage.isEmpty,
-            supportsWaitPid: supportsWaitPid
+            supportsWaitPid: supportsWaitPid,
+            gradeOverride: item.catalog.gradeOverride,
+            gradeNote: item.catalog.gradeNote
         )
     }
 

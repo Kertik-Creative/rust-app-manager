@@ -31,12 +31,16 @@ public struct CatalogApp: Codable, Equatable, Sendable, Identifiable {
     public let badge: String
     public let accent: String
     public let iconURL: String?
+    public let gradeOverride: String?
+    public let gradeNote: String?
     public let homepage: String
     public let source: AppSource
 
     enum CodingKeys: String, CodingKey {
         case id, name, tagline, description, category, featured, badge, accent, homepage, source
         case iconURL = "icon_url"
+        case gradeOverride = "grade_override"
+        case gradeNote = "grade_note"
     }
 
     public init(from decoder: Decoder) throws {
@@ -50,6 +54,8 @@ public struct CatalogApp: Codable, Equatable, Sendable, Identifiable {
         badge = try c.decodeIfPresent(String.self, forKey: .badge) ?? ""
         accent = try c.decodeIfPresent(String.self, forKey: .accent) ?? "#007AFF"
         iconURL = try c.decodeIfPresent(String.self, forKey: .iconURL)
+        gradeOverride = try c.decodeIfPresent(String.self, forKey: .gradeOverride)
+        gradeNote = try c.decodeIfPresent(String.self, forKey: .gradeNote)
         homepage = try c.decodeIfPresent(String.self, forKey: .homepage) ?? ""
         source = try c.decode(AppSource.self, forKey: .source)
     }
@@ -64,6 +70,8 @@ public struct CatalogApp: Codable, Equatable, Sendable, Identifiable {
         badge: String = "",
         accent: String = "#007AFF",
         iconURL: String? = nil,
+        gradeOverride: String? = nil,
+        gradeNote: String? = nil,
         homepage: String = "",
         source: AppSource
     ) {
@@ -76,6 +84,8 @@ public struct CatalogApp: Codable, Equatable, Sendable, Identifiable {
         self.badge = badge
         self.accent = accent
         self.iconURL = iconURL
+        self.gradeOverride = gradeOverride
+        self.gradeNote = gradeNote
         self.homepage = homepage
         self.source = source
     }

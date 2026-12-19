@@ -138,6 +138,13 @@ let failGrade = AppGrading.compute(
     hasIcon: false, hasHomepage: false, supportsWaitPid: false
 )
 expect(failGrade.letter == "D" && failGrade.score < 50, "failed app grades D")
+let overrideGrade = AppGrading.compute(
+    isInstalled: false, unknownVersion: false, hasUpdate: false, isFailed: true,
+    hasReleaseOrPackage: false, hasSHA256: false, isManagedPackage: false,
+    hasIcon: false, hasHomepage: false, supportsWaitPid: false,
+    gradeOverride: "A+", gradeNote: "Curated pick"
+)
+expect(overrideGrade.letter == "A+" && overrideGrade.score == 98 && overrideGrade.reasons.contains("Note: Curated pick"), "honors grade_override and grade_note")
 
 print("Summary: \(passed) passed, \(failed) failed")
 if failed > 0 { exit(1) }
