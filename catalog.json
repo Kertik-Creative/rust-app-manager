@@ -1,235 +1,570 @@
 {
-  "schema_version": 1,
-  "name": "Kertik-Creative App Catalog",
-  "apps": [
-    {
-      "id": "rust-explorer",
-      "name": "Rust Explorer",
-      "tagline": "Fast native file explorer",
-      "description": "Tabbed native file explorer with instant search, previews, and peer-to-peer LAN sharing.",
-      "category": "Utilities",
-      "featured": true,
-      "badge": "E",
-      "accent": "#0078D4",
-      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/rust-explorer.png",
-      "homepage": "https://github.com/Kertik-Creative/rust-explorer",
-      "source": {
-        "type": "github_release",
-        "owner": "Kertik-Creative",
-        "repo": "rust-explorer",
-        "asset_name": "rust-explorer-setup.exe",
-        "uninstall_key": "RustExplorer",
-        "exe_name": "rust-explorer.exe",
-        "install_dir_name": "Rust Explorer",
-        "silent_install_args": ["--silent"],
-        "silent_uninstall_args": ["--uninstall", "--silent"],
-        "supports_wait_pid": true,
-        "macos_asset_name": "mac-explorer-setup",
-        "macos_app_name": "Mac Explorer.app",
-        "macos_display_name": "Mac Explorer",
-        "macos_bundle_id": "com.macostools.MacExplorer"
-      }
-    },
-    {
-      "id": "rust-notepad",
-      "name": "Rust Notepad",
-      "tagline": "Minimalist native text editor",
-      "description": "Lightweight tabbed text editor with large-file support.",
-      "category": "Productivity",
-      "featured": true,
-      "badge": "N",
-      "accent": "#0F7B6C",
-      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/rust-notepad.png",
-      "homepage": "https://github.com/Kertik-Creative/rust-notepad",
-      "source": {
-        "type": "github_release",
-        "owner": "Kertik-Creative",
-        "repo": "rust-notepad",
-        "asset_name": "rust-notepad-setup.exe",
-        "uninstall_key": "RustNotepad",
-        "exe_name": "rust-notepad.exe",
-        "install_dir_name": "Rust Notepad",
-        "silent_install_args": ["--silent"],
-        "silent_uninstall_args": ["--uninstall", "--silent"],
-        "supports_wait_pid": false,
-        "macos_asset_name": "mac-notepad-setup",
-        "macos_app_name": "Mac Notepad.app",
-        "macos_display_name": "Mac Notepad",
-        "macos_bundle_id": "com.macostools.MacNotepad"
-      }
-    },
-    {
-      "id": "rust-snip",
-      "name": "Rust Snip",
-      "tagline": "Screen capture, annotations, and OCR",
-      "description": "Fast screen capture utility with native annotation tools and OCR.",
-      "category": "Utilities",
-      "featured": true,
-      "badge": "S",
-      "accent": "#C2410C",
-      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/rust-snip.png",
-      "homepage": "https://github.com/Kertik-Creative/rust-snip",
-      "source": {
-        "type": "github_release",
-        "owner": "Kertik-Creative",
-        "repo": "rust-snip",
-        "asset_name": "rust-snip-setup.exe",
-        "uninstall_key": "RustSnip",
-        "exe_name": "rust-snip.exe",
-        "install_dir_name": "Rust Snip",
-        "silent_install_args": ["--silent"],
-        "silent_uninstall_args": ["--uninstall", "--silent"],
-        "supports_wait_pid": false,
-        "macos_asset_name": "mac-snip-setup",
-        "macos_app_name": "Mac Snip.app",
-        "macos_display_name": "Mac Snip",
-        "macos_bundle_id": "com.macostools.MacSnip"
-      }
-    },
-    {
-      "id": "rust-app-manager",
-      "name": "Rust App Manager",
-      "tagline": "Kertik-Creative app hub & updater",
-      "description": "Native Creative Cloud-style manager for Kertik-Creative apps and system packages (winget / Homebrew).",
-      "category": "Utilities",
-      "featured": false,
-      "badge": "M",
-      "accent": "#5B5FC7",
-      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/rust-app-manager.png",
-      "homepage": "https://github.com/Kertik-Creative/rust-app-manager",
-      "source": {
-        "type": "github_release",
-        "owner": "Kertik-Creative",
-        "repo": "rust-app-manager",
-        "asset_name": "rust-app-manager-setup.exe",
-        "uninstall_key": "RustAppManager",
-        "exe_name": "rust-app-manager.exe",
-        "install_dir_name": "Rust App Manager",
-        "silent_install_args": ["--silent"],
-        "silent_uninstall_args": ["--uninstall", "--silent"],
-        "supports_wait_pid": true,
-        "macos_asset_name": "mac-app-manager-setup",
-        "macos_app_name": "Mac App Manager.app",
-        "macos_display_name": "Mac App Manager",
-        "macos_bundle_id": "com.macostools.MacAppManager",
-        "macos_supports_wait_pid": true
-      }
-    },
-    {
-      "id": "diffmap",
-      "name": "diffmap",
-      "tagline": "Blast-radius diff maps & MCP server",
-      "description": "Deterministic blast-radius review maps and token-budgeted git diff compression for humans and AI coding agents.",
-      "category": "Developer",
-      "featured": true,
-      "badge": "dm",
-      "accent": "#1E293B",
-      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/diffmap.png",
-      "homepage": "https://github.com/Kertik-Creative/diffmap",
-      "source": {
-        "type": "github_release",
-        "owner": "Kertik-Creative",
-        "repo": "diffmap",
-        "asset_pattern": "windows",
-        "exe_name": "diffmap.exe",
-        "silent_install_args": [],
-        "silent_uninstall_args": [],
-        "supports_wait_pid": false,
-        "macos_asset_name": "diffmap-x86_64-apple-darwin.tar.gz",
-        "macos_display_name": "diffmap",
-        "macos_cli_name": "diffmap"
-      }
-    },
-    {
-      "id": "git",
-      "name": "Git",
-      "tagline": "Distributed version control",
-      "description": "Git CLI and tools managed via winget (Windows) or Homebrew (macOS).",
-      "category": "Developer",
-      "featured": false,
-      "badge": "G",
-      "accent": "#F05032",
-      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/git.png",
-      "homepage": "https://git-scm.com",
-      "source": {
-        "type": "winget",
-        "package_id": "Git.Git",
-        "brew_formula": "git"
-      }
-    },
-    {
-      "id": "vscode",
-      "name": "Visual Studio Code",
-      "tagline": "Extensible code editor",
-      "description": "Microsoft's lightweight source code editor managed via winget or Homebrew cask.",
-      "category": "Developer",
-      "featured": false,
-      "badge": "VS",
-      "accent": "#007ACC",
-      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/vscode.png",
-      "homepage": "https://code.visualstudio.com",
-      "source": {
-        "type": "winget",
-        "package_id": "Microsoft.VisualStudioCode",
-        "brew_cask": "visual-studio-code",
-        "macos_app_name": "Visual Studio Code.app",
-        "macos_direct_url": "https://update.code.visualstudio.com/latest/darwin/stable",
-        "macos_direct_type": "zip"
-      }
-    },
-    {
-      "id": "powertoys",
-      "name": "Microsoft PowerToys",
-      "tagline": "Windows power-user utilities",
-      "description": "FancyZones, Command Palette, Color Picker, and more managed via winget.",
-      "category": "Utilities",
-      "featured": false,
-      "badge": "PT",
-      "accent": "#0067C0",
-      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/powertoys.png",
-      "homepage": "https://learn.microsoft.com/windows/powertoys/",
-      "source": {
-        "type": "winget",
-        "package_id": "Microsoft.PowerToys"
-      }
-    },
-    {
-      "id": "7zip",
-      "name": "7-Zip",
-      "tagline": "Fast file archiver",
-      "description": "High-compression open-source file archiver managed via winget or Homebrew.",
-      "category": "Utilities",
-      "featured": false,
-      "badge": "7z",
-      "accent": "#334155",
-      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/7zip.png",
-      "homepage": "https://www.7-zip.org",
-      "source": {
-        "type": "winget",
-        "package_id": "7zip.7zip",
-        "brew_formula": "sevenzip"
-      }
-    },
-    {
-      "id": "vlc",
-      "name": "VLC Media Player",
-      "tagline": "Universal media player",
-      "description": "Cross-platform open-source multimedia player managed via winget or Homebrew cask.",
-      "category": "Media",
-      "featured": false,
-      "badge": "V",
-      "accent": "#EA580C",
-      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/vlc.png",
-      "homepage": "https://www.videolan.org/vlc/",
-      "source": {
-        "type": "winget",
-        "package_id": "VideoLAN.VLC",
-        "brew_cask": "vlc",
-        "macos_app_name": "VLC.app",
-        "macos_direct_url": "https://download.videolan.org/pub/videolan/vlc/3.0.21/macosx/vlc-3.0.21-intel64.dmg",
-        "macos_direct_type": "dmg",
-        "macos_direct_version": "3.0.21"
-      }
-    }
-  ]
+    "schema_version":  1,
+    "name":  "Kertik-Creative App Catalog",
+    "apps":  [
+                 {
+                     "id":  "rust-explorer",
+                     "name":  "Rust Explorer",
+                     "tagline":  "Fast native file explorer",
+                     "description":  "Tabbed native file explorer with instant search, previews, and peer-to-peer LAN sharing.",
+                     "category":  "Utilities",
+                     "featured":  true,
+                     "badge":  "E",
+                     "accent":  "#0078D4",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/rust-explorer.png",
+                     "homepage":  "https://github.com/Kertik-Creative/rust-explorer",
+                     "source":  {
+                                    "type":  "github_release",
+                                    "owner":  "Kertik-Creative",
+                                    "repo":  "rust-explorer",
+                                    "asset_name":  "rust-explorer-setup.exe",
+                                    "uninstall_key":  "RustExplorer",
+                                    "exe_name":  "rust-explorer.exe",
+                                    "install_dir_name":  "Rust Explorer",
+                                    "silent_install_args":  [
+                                                                "--silent"
+                                                            ],
+                                    "silent_uninstall_args":  [
+                                                                  "--uninstall",
+                                                                  "--silent"
+                                                              ],
+                                    "supports_wait_pid":  true,
+                                    "macos_asset_name":  "mac-explorer-setup",
+                                    "macos_app_name":  "Mac Explorer.app",
+                                    "macos_display_name":  "Mac Explorer",
+                                    "macos_bundle_id":  "com.macostools.MacExplorer"
+                                }
+                 },
+                 {
+                     "id":  "rust-notepad",
+                     "name":  "Rust Notepad",
+                     "tagline":  "Minimalist native text editor",
+                     "description":  "Lightweight tabbed text editor with large-file support.",
+                     "category":  "Productivity",
+                     "featured":  true,
+                     "badge":  "N",
+                     "accent":  "#0F7B6C",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/rust-notepad.png",
+                     "homepage":  "https://github.com/Kertik-Creative/rust-notepad",
+                     "source":  {
+                                    "type":  "github_release",
+                                    "owner":  "Kertik-Creative",
+                                    "repo":  "rust-notepad",
+                                    "asset_name":  "rust-notepad-setup.exe",
+                                    "uninstall_key":  "RustNotepad",
+                                    "exe_name":  "rust-notepad.exe",
+                                    "install_dir_name":  "Rust Notepad",
+                                    "silent_install_args":  [
+                                                                "--silent"
+                                                            ],
+                                    "silent_uninstall_args":  [
+                                                                  "--uninstall",
+                                                                  "--silent"
+                                                              ],
+                                    "supports_wait_pid":  false,
+                                    "macos_asset_name":  "mac-notepad-setup",
+                                    "macos_app_name":  "Mac Notepad.app",
+                                    "macos_display_name":  "Mac Notepad",
+                                    "macos_bundle_id":  "com.macostools.MacNotepad"
+                                }
+                 },
+                 {
+                     "id":  "rust-snip",
+                     "name":  "Rust Snip",
+                     "tagline":  "Screen capture, annotations, and OCR",
+                     "description":  "Fast screen capture utility with native annotation tools and OCR.",
+                     "category":  "Utilities",
+                     "featured":  true,
+                     "badge":  "S",
+                     "accent":  "#C2410C",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/rust-snip.png",
+                     "homepage":  "https://github.com/Kertik-Creative/rust-snip",
+                     "source":  {
+                                    "type":  "github_release",
+                                    "owner":  "Kertik-Creative",
+                                    "repo":  "rust-snip",
+                                    "asset_name":  "rust-snip-setup.exe",
+                                    "uninstall_key":  "RustSnip",
+                                    "exe_name":  "rust-snip.exe",
+                                    "install_dir_name":  "Rust Snip",
+                                    "silent_install_args":  [
+                                                                "--silent"
+                                                            ],
+                                    "silent_uninstall_args":  [
+                                                                  "--uninstall",
+                                                                  "--silent"
+                                                              ],
+                                    "supports_wait_pid":  false,
+                                    "macos_asset_name":  "mac-snip-setup",
+                                    "macos_app_name":  "Mac Snip.app",
+                                    "macos_display_name":  "Mac Snip",
+                                    "macos_bundle_id":  "com.macostools.MacSnip"
+                                }
+                 },
+                 {
+                     "id":  "rust-app-manager",
+                     "name":  "Rust App Manager",
+                     "tagline":  "Kertik-Creative app hub \u0026 updater",
+                     "description":  "Native Creative Cloud-style manager for Kertik-Creative apps and system packages (winget / Homebrew).",
+                     "category":  "Utilities",
+                     "featured":  false,
+                     "badge":  "M",
+                     "accent":  "#5B5FC7",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/rust-app-manager.png",
+                     "homepage":  "https://github.com/Kertik-Creative/rust-app-manager",
+                     "source":  {
+                                    "type":  "github_release",
+                                    "owner":  "Kertik-Creative",
+                                    "repo":  "rust-app-manager",
+                                    "asset_name":  "rust-app-manager-setup.exe",
+                                    "uninstall_key":  "RustAppManager",
+                                    "exe_name":  "rust-app-manager.exe",
+                                    "install_dir_name":  "Rust App Manager",
+                                    "silent_install_args":  [
+                                                                "--silent"
+                                                            ],
+                                    "silent_uninstall_args":  [
+                                                                  "--uninstall",
+                                                                  "--silent"
+                                                              ],
+                                    "supports_wait_pid":  true,
+                                    "macos_asset_name":  "mac-app-manager-setup",
+                                    "macos_app_name":  "Mac App Manager.app",
+                                    "macos_display_name":  "Mac App Manager",
+                                    "macos_bundle_id":  "com.macostools.MacAppManager",
+                                    "macos_supports_wait_pid":  true
+                                }
+                 },
+                 {
+                     "id":  "diffmap",
+                     "name":  "diffmap",
+                     "tagline":  "Blast-radius diff maps \u0026 MCP server",
+                     "description":  "Deterministic blast-radius review maps and token-budgeted git diff compression for humans and AI coding agents.",
+                     "category":  "Developer",
+                     "featured":  true,
+                     "badge":  "dm",
+                     "accent":  "#1E293B",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/diffmap.png",
+                     "homepage":  "https://github.com/Kertik-Creative/diffmap",
+                     "source":  {
+                                    "type":  "github_release",
+                                    "owner":  "Kertik-Creative",
+                                    "repo":  "diffmap",
+                                    "asset_pattern":  "windows",
+                                    "exe_name":  "diffmap.exe",
+                                    "silent_install_args":  [
+
+                                                            ],
+                                    "silent_uninstall_args":  [
+
+                                                              ],
+                                    "supports_wait_pid":  false,
+                                    "macos_asset_name":  "diffmap-x86_64-apple-darwin.tar.gz",
+                                    "macos_display_name":  "diffmap",
+                                    "macos_cli_name":  "diffmap"
+                                }
+                 },
+                 {
+                     "id":  "git",
+                     "name":  "Git",
+                     "tagline":  "Distributed version control",
+                     "description":  "Git CLI and tools managed via winget (Windows) or Homebrew (macOS).",
+                     "category":  "Developer",
+                     "featured":  false,
+                     "badge":  "G",
+                     "accent":  "#F05032",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/git.png",
+                     "homepage":  "https://git-scm.com",
+                     "source":  {
+                                    "type":  "winget",
+                                    "package_id":  "Git.Git",
+                                    "brew_formula":  "git"
+                                }
+                 },
+                 {
+                     "id":  "vscode",
+                     "name":  "Visual Studio Code",
+                     "tagline":  "Extensible code editor",
+                     "description":  "Microsoft\u0027s lightweight source code editor managed via winget or Homebrew cask.",
+                     "category":  "Developer",
+                     "featured":  false,
+                     "badge":  "VS",
+                     "accent":  "#007ACC",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/vscode.png",
+                     "homepage":  "https://code.visualstudio.com",
+                     "source":  {
+                                    "type":  "winget",
+                                    "package_id":  "Microsoft.VisualStudioCode",
+                                    "brew_cask":  "visual-studio-code",
+                                    "macos_app_name":  "Visual Studio Code.app",
+                                    "macos_direct_url":  "https://update.code.visualstudio.com/latest/darwin/stable",
+                                    "macos_direct_type":  "zip"
+                                }
+                 },
+                 {
+                     "id":  "powertoys",
+                     "name":  "Microsoft PowerToys",
+                     "tagline":  "Windows power-user utilities",
+                     "description":  "FancyZones, Command Palette, Color Picker, and more managed via winget.",
+                     "category":  "Utilities",
+                     "featured":  false,
+                     "badge":  "PT",
+                     "accent":  "#0067C0",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/powertoys.png",
+                     "homepage":  "https://learn.microsoft.com/windows/powertoys/",
+                     "source":  {
+                                    "type":  "winget",
+                                    "package_id":  "Microsoft.PowerToys"
+                                }
+                 },
+                 {
+                     "id":  "7zip",
+                     "name":  "7-Zip",
+                     "tagline":  "Fast file archiver",
+                     "description":  "High-compression open-source file archiver managed via winget or Homebrew.",
+                     "category":  "Utilities",
+                     "featured":  false,
+                     "badge":  "7z",
+                     "accent":  "#334155",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/7zip.png",
+                     "homepage":  "https://www.7-zip.org",
+                     "source":  {
+                                    "type":  "winget",
+                                    "package_id":  "7zip.7zip",
+                                    "brew_formula":  "sevenzip"
+                                }
+                 },
+                 {
+                     "id":  "vlc",
+                     "name":  "VLC Media Player",
+                     "tagline":  "Universal media player",
+                     "description":  "Cross-platform open-source multimedia player managed via winget or Homebrew cask.",
+                     "category":  "Media",
+                     "featured":  false,
+                     "badge":  "V",
+                     "accent":  "#EA580C",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/vlc.png",
+                     "homepage":  "https://www.videolan.org/vlc/",
+                     "source":  {
+                                    "type":  "winget",
+                                    "package_id":  "VideoLAN.VLC",
+                                    "brew_cask":  "vlc",
+                                    "macos_app_name":  "VLC.app",
+                                    "macos_direct_url":  "https://download.videolan.org/pub/videolan/vlc/3.0.21/macosx/vlc-3.0.21-intel64.dmg",
+                                    "macos_direct_type":  "dmg",
+                                    "macos_direct_version":  "3.0.21"
+                                }
+                 },
+                 {
+                     "source":  {
+                                    "macos_app_name":  "Firefox.app",
+                                    "brew_cask":  "firefox",
+                                    "type":  "winget",
+                                    "package_id":  "Mozilla.Firefox"
+                                },
+                     "accent":  "#FF7139",
+                     "id":  "firefox",
+                     "category":  "Utilities",
+                     "description":  "Open-source web browser managed via winget or Homebrew cask.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/firefox.png",
+                     "name":  "Mozilla Firefox",
+                     "badge":  "FF",
+                     "homepage":  "https://www.mozilla.org/firefox/",
+                     "tagline":  "Fast, privacy-first web browser",
+                     "featured":  true
+                 },
+                 {
+                     "source":  {
+                                    "macos_app_name":  "Discord.app",
+                                    "brew_cask":  "discord",
+                                    "type":  "winget",
+                                    "package_id":  "Discord.Discord"
+                                },
+                     "accent":  "#5865F2",
+                     "id":  "discord",
+                     "category":  "Communication",
+                     "description":  "Popular community chat app managed via winget or Homebrew cask.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/discord.png",
+                     "name":  "Discord",
+                     "badge":  "Dc",
+                     "homepage":  "https://discord.com",
+                     "tagline":  "Voice, video, and text chat",
+                     "featured":  false
+                 },
+                 {
+                     "source":  {
+                                    "macos_app_name":  "OBS.app",
+                                    "brew_cask":  "obs",
+                                    "type":  "winget",
+                                    "package_id":  "OBSProject.OBSStudio"
+                                },
+                     "accent":  "#302E31",
+                     "id":  "obs",
+                     "category":  "Media",
+                     "description":  "Free screen recording and live streaming studio via winget or Homebrew cask.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/obs.png",
+                     "name":  "OBS Studio",
+                     "badge":  "OB",
+                     "homepage":  "https://obsproject.com",
+                     "tagline":  "Open-source streaming \u0026 recording",
+                     "featured":  true
+                 },
+                 {
+                     "source":  {
+                                    "macos_app_name":  "Blender.app",
+                                    "brew_cask":  "blender",
+                                    "type":  "winget",
+                                    "package_id":  "BlenderFoundation.Blender"
+                                },
+                     "accent":  "#E87D0D",
+                     "id":  "blender",
+                     "category":  "Creative",
+                     "description":  "Modeling, animation, simulation, and rendering via winget or Homebrew cask.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/blender.png",
+                     "name":  "Blender",
+                     "badge":  "Bl",
+                     "homepage":  "https://www.blender.org",
+                     "tagline":  "Open-source 3D creation suite",
+                     "featured":  false
+                 },
+                 {
+                     "source":  {
+                                    "macos_app_name":  "Spotify.app",
+                                    "brew_cask":  "spotify",
+                                    "type":  "winget",
+                                    "package_id":  "Spotify.Spotify"
+                                },
+                     "accent":  "#1DB954",
+                     "id":  "spotify",
+                     "category":  "Media",
+                     "description":  "Desktop Spotify client managed via winget or Homebrew cask.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/spotify.png",
+                     "name":  "Spotify",
+                     "badge":  "Sp",
+                     "homepage":  "https://www.spotify.com",
+                     "tagline":  "Music \u0026 podcast streaming",
+                     "featured":  false
+                 },
+                 {
+                     "source":  {
+                                    "macos_app_name":  "Docker.app",
+                                    "brew_cask":  "docker",
+                                    "type":  "winget",
+                                    "package_id":  "Docker.DockerDesktop"
+                                },
+                     "accent":  "#2496ED",
+                     "id":  "docker",
+                     "category":  "Developer",
+                     "description":  "Build, run, and ship containers via winget or Homebrew cask.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/docker.png",
+                     "name":  "Docker Desktop",
+                     "badge":  "Dk",
+                     "homepage":  "https://www.docker.com",
+                     "tagline":  "Containers \u0026 local dev environments",
+                     "featured":  false
+                 },
+                 {
+                     "source":  {
+                                    "brew_formula":  "node",
+                                    "type":  "winget",
+                                    "package_id":  "OpenJS.NodeJS.LTS"
+                                },
+                     "accent":  "#5FA04E",
+                     "id":  "nodejs",
+                     "category":  "Developer",
+                     "description":  "Long-term support Node.js runtime managed via winget or Homebrew.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/nodejs.png",
+                     "name":  "Node.js LTS",
+                     "badge":  "JS",
+                     "homepage":  "https://nodejs.org",
+                     "tagline":  "JavaScript runtime (LTS)",
+                     "featured":  false
+                 },
+                 {
+                     "source":  {
+                                    "brew_formula":  "python",
+                                    "type":  "winget",
+                                    "package_id":  "Python.Python.3.12"
+                                },
+                     "accent":  "#3776AB",
+                     "id":  "python",
+                     "category":  "Developer",
+                     "description":  "Python 3 interpreter and pip via winget or Homebrew.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/python.png",
+                     "name":  "Python 3",
+                     "badge":  "Py",
+                     "homepage":  "https://www.python.org",
+                     "tagline":  "Python language \u0026 runtime",
+                     "featured":  false
+                 },
+                 {
+                     "source":  {
+                                    "brew_formula":  "neovim",
+                                    "type":  "winget",
+                                    "package_id":  "Neovim.Neovim"
+                                },
+                     "accent":  "#57A143",
+                     "id":  "neovim",
+                     "category":  "Developer",
+                     "description":  "Modern terminal text editor via winget or Homebrew.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/neovim.png",
+                     "name":  "Neovim",
+                     "badge":  "Nv",
+                     "homepage":  "https://neovim.io",
+                     "tagline":  "Hyperextensible Vim-based editor",
+                     "featured":  false
+                 },
+                 {
+                     "source":  {
+                                    "package_id":  "Notepad++.Notepad++",
+                                    "type":  "winget"
+                                },
+                     "accent":  "#22C55E",
+                     "id":  "notepadplusplus",
+                     "category":  "Productivity",
+                     "description":  "Classic fast Windows source code editor via winget.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/notepadplusplus.png",
+                     "name":  "Notepad++",
+                     "badge":  "++",
+                     "homepage":  "https://notepad-plus-plus.org",
+                     "tagline":  "Lightweight Windows code editor",
+                     "featured":  false
+                 },
+                 {
+                     "source":  {
+                                    "package_id":  "voidtools.Everything",
+                                    "type":  "winget"
+                                },
+                     "accent":  "#F59E0B",
+                     "id":  "everything",
+                     "category":  "Utilities",
+                     "description":  "Blazing-fast NTFS filename search engine by voidtools.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/everything.png",
+                     "name":  "Everything",
+                     "badge":  "Ev",
+                     "homepage":  "https://www.voidtools.com",
+                     "tagline":  "Instant Windows file search",
+                     "featured":  false
+                 },
+                 {
+                     "source":  {
+                                    "package_id":  "Microsoft.WindowsTerminal",
+                                    "type":  "winget"
+                                },
+                     "accent":  "#334155",
+                     "id":  "windowsterminal",
+                     "category":  "Developer",
+                     "description":  "GPU-accelerated terminal for PowerShell, CMD, and WSL.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/windowsterminal.png",
+                     "name":  "Windows Terminal",
+                     "badge":  "\u003e_",
+                     "homepage":  "https://github.com/microsoft/terminal",
+                     "tagline":  "Modern tabbed terminal for Windows",
+                     "featured":  false
+                 },
+                 {
+                     "source":  {
+                                    "brew_formula":  "ripgrep",
+                                    "type":  "winget",
+                                    "package_id":  "BurntSushi.ripgrep.MSVC"
+                                },
+                     "accent":  "#DC2626",
+                     "id":  "ripgrep",
+                     "category":  "Developer",
+                     "description":  "Rust-powered CLI search tool via winget or Homebrew.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/ripgrep.png",
+                     "name":  "ripgrep",
+                     "badge":  "rg",
+                     "homepage":  "https://github.com/BurntSushi/ripgrep",
+                     "tagline":  "Blazing-fast recursive text search",
+                     "featured":  false
+                 },
+                 {
+                     "source":  {
+                                    "brew_formula":  "jq",
+                                    "type":  "winget",
+                                    "package_id":  "jqlang.jq"
+                                },
+                     "accent":  "#0EA5E9",
+                     "id":  "jq",
+                     "category":  "Developer",
+                     "description":  "Lightweight CLI JSON filter and transformer via winget or Homebrew.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/jq.png",
+                     "name":  "jq",
+                     "badge":  "jq",
+                     "homepage":  "https://jqlang.github.io/jq/",
+                     "tagline":  "Command-line JSON processor",
+                     "featured":  false
+                 },
+                 {
+                     "source":  {
+                                    "brew_formula":  "fd",
+                                    "type":  "winget",
+                                    "package_id":  "sharkdp.fd"
+                                },
+                     "accent":  "#8B5CF6",
+                     "id":  "fd",
+                     "category":  "Developer",
+                     "description":  "Rust-powered fast file finder via winget or Homebrew.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/fd.png",
+                     "name":  "fd",
+                     "badge":  "fd",
+                     "homepage":  "https://github.com/sharkdp/fd",
+                     "tagline":  "Simple, fast alternative to find",
+                     "featured":  false
+                 },
+                 {
+                     "source":  {
+                                    "brew_formula":  "fzf",
+                                    "type":  "winget",
+                                    "package_id":  "junegunn.fzf"
+                                },
+                     "accent":  "#EC4899",
+                     "id":  "fzf",
+                     "category":  "Developer",
+                     "description":  "Interactive command-line fuzzy finder via winget or Homebrew.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/fzf.png",
+                     "name":  "fzf",
+                     "badge":  "fz",
+                     "homepage":  "https://github.com/junegunn/fzf",
+                     "tagline":  "General-purpose fuzzy finder",
+                     "featured":  false
+                 },
+                 {
+                     "source":  {
+                                    "macos_app_name":  "LocalSend.app",
+                                    "brew_cask":  "localsend",
+                                    "type":  "winget",
+                                    "package_id":  "LocalSend.LocalSend"
+                                },
+                     "accent":  "#009688",
+                     "id":  "localsend",
+                     "category":  "Utilities",
+                     "description":  "Cross-platform AirDrop alternative for LAN file transfers.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/localsend.png",
+                     "name":  "LocalSend",
+                     "badge":  "LS",
+                     "homepage":  "https://github.com/localsend/localsend",
+                     "tagline":  "Open-source local file sharing",
+                     "featured":  true
+                 },
+                 {
+                     "source":  {
+                                    "macos_app_name":  "RustDesk.app",
+                                    "brew_cask":  "rustdesk",
+                                    "type":  "winget",
+                                    "package_id":  "RustDesk.RustDesk"
+                                },
+                     "accent":  "#024EFF",
+                     "id":  "rustdesk",
+                     "category":  "Utilities",
+                     "description":  "Fast self-hostable remote desktop written in Rust.",
+                     "icon_url":  "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/rustdesk.png",
+                     "name":  "RustDesk",
+                     "badge":  "RD",
+                     "homepage":  "https://github.com/rustdesk/rustdesk",
+                     "tagline":  "Open-source remote desktop",
+                     "featured":  false
+                 }
+             ]
 }

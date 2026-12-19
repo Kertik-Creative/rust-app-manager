@@ -398,10 +398,10 @@ mod tests {
         let base = load_bundled_catalog().apps;
         let dup_explorer =
             CatalogApp::from_user_github("kertik-creative", "RUST-EXPLORER", None);
-        let custom = CatalogApp::from_winget("Mozilla.Firefox", "Firefox");
+        let custom = CatalogApp::from_winget("Example.UniqueApp", "UniqueApp");
         let merged = merge_apps(&base, &[dup_explorer, custom]);
         assert_eq!(merged.len(), base.len() + 1);
-        assert_eq!(merged.last().unwrap().name, "Firefox");
+        assert_eq!(merged.last().unwrap().name, "UniqueApp");
     }
 
     #[test]
