@@ -33,8 +33,10 @@ use crate::core::catalog::{
     CatalogApp, DEFAULT_CATALOG_URL,
 };
 use crate::core::config::{AppConfig, AppPaths};
+use crate::core::drivers::{DriverUpdate, InstalledDriver};
 use crate::core::state::{AppItem, AppStatus, JobKind, JobQueue, NavView, QueuedJob};
 use crate::core::winget::WingetPackage;
+use crate::platform::drivers_win::{spawn_driver_install, spawn_driver_scan};
 use crate::platform::ipc::{MAIN_WINDOW_CLASS, WM_APP_ACTIVATE};
 use crate::platform::process::shell_open;
 use crate::platform::tray::{
@@ -89,6 +91,11 @@ struct AppWindowState {
     winget_search_results: Vec<WingetPackage>,
     winget_searching: bool,
     winget_search_error: Option<String>,
+    driver_updates: Vec<DriverUpdate>,
+    installed_drivers: Vec<InstalledDriver>,
+    drivers_scanning: bool,
+    drivers_installing_id: Option<String>,
+    drivers_error: Option<String>,
     tx: Sender<WorkerEvent>,
     rx: Receiver<WorkerEvent>,
     tray: TrayIcon,
@@ -110,7 +117,7 @@ impl AppWindowState {
                     NavView::Installed => item.status.is_installed(),
                     NavView::Updates => item.status.has_update(),
                     NavView::Discover => !item.status.is_installed(),
-                    NavView::Settings => false,
+                    NavView::Drivers | NavView::Settings => false,
                 };
                 in_view && item.matches_filter(&self.search_query)
             })
@@ -142,6 +149,12 @@ impl AppWindowState {
     }
 
     fn max_scroll(&self, lay: &AppLayout) -> f32 {
+        if self.active_view == NavView::Drivers {
+            let content_h = 84.0
+                + (self.driver_updates.len() as f32) * 84.0
+                + (self.installed_drivers.len() as f32) * 52.0;
+            return (content_h - lay.content_rect.h).max(0.0);
+        }
         let vis_count = self.visible_indices().len();
         let mut content_h = 16.0
             + self.banner_height()
@@ -191,6 +204,17 @@ impl AppWindowState {
             self.config.custom_apps.clone(),
             force,
         );
+        self.start_driver_scan(false);
+        self.invalidate();
+    }
+
+    fn start_driver_scan(&mut self, online: bool) {
+        if self.drivers_scanning {
+            return;
+        }
+        self.drivers_scanning = true;
+        self.drivers_error = None;
+        spawn_driver_scan(self.sink(), online);
         self.invalidate();
     }
 
@@ -383,6 +407,63 @@ impl AppWindowState {
                         self.start_refresh(false);
                     }
                 }
+                WorkerEvent::DriversScanned {
+                    updates,
+                    installed,
+                    was_online,
+                } => {
+                    self.drivers_scanning = false;
+                    self.installed_drivers = installed;
+                    match updates {
+                        Ok(list) => {
+                            self.driver_updates = list;
+                            self.drivers_error = None;
+                            if was_online {
+                                self.push_log(format!(
+                                    "[drivers] Online scan complete: {} update(s) found.",
+                                    self.driver_updates.len()
+                                ));
+                            }
+                        }
+                        Err(e) => {
+                            self.drivers_error = Some(e.clone());
+                            self.push_log(format!("[drivers] Scan failed: {e}"));
+                        }
+                    }
+                }
+                WorkerEvent::DriverInstallFinished {
+                    update_id,
+                    title,
+                    result,
+                    reboot_required,
+                } => {
+                    if self.drivers_installing_id.as_deref() == Some(update_id.as_str()) {
+                        self.drivers_installing_id = None;
+                    }
+                    match result {
+                        Ok(()) => {
+                            self.driver_updates.retain(|d| d.update_id != update_id);
+                            if reboot_required {
+                                show_msg_box(
+                                    self.hwnd,
+                                    "Driver Installed",
+                                    &format!("{title}\n\nInstalled successfully. Windows recommends restarting your PC to complete the update."),
+                                    MB_OK | MB_ICONINFORMATION,
+                                );
+                            }
+                            self.start_driver_scan(false);
+                        }
+                        Err(e) => {
+                            self.log_expanded = true;
+                            show_msg_box(
+                                self.hwnd,
+                                "Driver Install Failed",
+                                &format!("{title}\n\n{e}"),
+                                MB_OK | MB_ICONWARNING,
+                            );
+                        }
+                    }
+                }
                 WorkerEvent::SelfUpdateLaunched => {
                     self.force_quit = true;
                     unsafe {
@@ -431,7 +512,11 @@ impl AppWindowState {
             }
             if let Some(r) = lay.btn_add_repo {
                 if r.contains(px, py) {
-                    return HitTarget::AddRepo;
+                    return if self.active_view == NavView::Drivers {
+                        HitTarget::DriversCheckOnline
+                    } else {
+                        HitTarget::AddRepo
+                    };
                 }
             }
             if lay.search_box.contains(px, py) {
@@ -466,6 +551,18 @@ impl AppWindowState {
                 y += 64.0;
                 if Rect::new(r1_right - 134.0, y + 22.0, 118.0, 30.0).contains(px, py) {
                     return HitTarget::SettingsOpenDataFolder;
+                }
+            } else if self.active_view == NavView::Drivers {
+                let x = lay.content_rect.x + CONTENT_PAD_X;
+                let w = (lay.content_rect.w - CONTENT_PAD_X * 2.0 - 8.0).max(240.0);
+                let mut y = lay.content_rect.y + 8.0 - self.scroll_y + 30.0;
+                for i in 0..self.driver_updates.len() {
+                    let card = Rect::new(x, y, w, 74.0);
+                    let btn = Rect::new(card.right() - 106.0, card.y + 21.0, 90.0, 32.0);
+                    if btn.contains(px, py) {
+                        return HitTarget::DriverInstall(i);
+                    }
+                    y += 84.0;
                 }
             } else {
                 let y_off = self.banner_height();
@@ -537,6 +634,29 @@ impl AppWindowState {
                     .collect();
                 for id in ids {
                     self.enqueue_job(id, JobKind::Update, true);
+                }
+            }
+            HitTarget::DriversCheckOnline => {
+                self.start_driver_scan(true);
+            }
+            HitTarget::DriverInstall(idx) => {
+                if self.drivers_installing_id.is_some() {
+                    return;
+                }
+                if let Some(drv) = self.driver_updates.get(idx).cloned() {
+                    if show_msg_box(
+                        self.hwnd,
+                        "Install Driver Update",
+                        &format!(
+                            "Install Windows Update driver:\n\n{}\n\nWindows will ask for Administrator (UAC) permission.",
+                            drv.title
+                        ),
+                        MB_YESNO | MB_ICONINFORMATION,
+                    ) == IDYES.0
+                    {
+                        self.drivers_installing_id = Some(drv.update_id.clone());
+                        spawn_driver_install(self.sink(), drv);
+                    }
                 }
             }
             HitTarget::AddRepo => {
@@ -818,6 +938,11 @@ impl AppWindowState {
             config: &self.config,
             data_dir_str: &data_dir_str,
             icons_dir: &self.paths.icons_dir,
+            driver_updates: &self.driver_updates,
+            installed_drivers: &self.installed_drivers,
+            drivers_scanning: self.drivers_scanning,
+            drivers_installing_id: self.drivers_installing_id.as_deref(),
+            drivers_error: self.drivers_error.as_deref(),
         };
         self.renderer
             .render(self.hwnd, width_px, height_px, self.dpi, &state);
@@ -890,6 +1015,11 @@ pub fn run_app() -> Result<(), String> {
         winget_search_results: Vec::new(),
         winget_searching: false,
         winget_search_error: None,
+        driver_updates: Vec::new(),
+        installed_drivers: Vec::new(),
+        drivers_scanning: false,
+        drivers_installing_id: None,
+        drivers_error: None,
         tx,
         rx,
         tray: TrayIcon::new(HWND::default()),

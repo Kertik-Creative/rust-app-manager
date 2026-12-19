@@ -82,7 +82,7 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
         sidebarStack.translatesAutoresizingMaskIntoConstraints = false
         sidebar.addSubview(sidebarStack)
 
-        for view in [NavView.allApps, .installed, .updates, .discover] {
+        for view in [NavView.allApps, .installed, .updates, .discover, .drivers] {
             if let btn = navButtons[view] {
                 btn.target = self
                 btn.action = #selector(navClicked(_:))
@@ -352,6 +352,8 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
             btn.contentTintColor = isSelected ? .controlAccentColor : .labelColor
             if view == .updates && updCount > 0 {
                 btn.title = "  Updates (\(updCount))"
+            } else if view == .drivers && !controller.systemUpdates.isEmpty {
+                btn.title = "  Drivers & System (\(controller.systemUpdates.count))"
             } else {
                 btn.title = "  \(view.rawValue)"
             }
@@ -393,6 +395,10 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
             buildSettingsView()
             return
         }
+        if activeView == .drivers {
+            buildDriversView()
+            return
+        }
 
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let filtered = controller.items.filter { item in
@@ -402,7 +408,7 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
             case .installed: matchesView = item.status.isInstalled
             case .updates: matchesView = item.status.hasUpdate
             case .discover: matchesView = !item.status.isInstalled
-            case .settings: matchesView = false
+            case .drivers, .settings: matchesView = false
             }
             let matchesQuery = q.isEmpty
                 || item.catalog.macDisplayName.lowercased().contains(q)
@@ -625,6 +631,80 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
             btn.widthAnchor.constraint(equalToConstant: 80),
         ])
         return row
+    }
+
+    private func buildDriversView() {
+        let intro = NSTextField(labelWithString: "On macOS, hardware drivers, firmware, and OS updates are delivered through Apple Software Update.")
+        intro.textColor = .secondaryLabelColor
+        contentStack.addArrangedSubview(intro)
+
+        let actions = NSStackView()
+        actions.orientation = .horizontal
+        actions.spacing = 8
+        let scanBtn = ClosureButton(title: controller.scanningSystemUpdates ? "Scanning..." : "Check Software Update") { [weak self] in
+            self?.controller.scanSystemUpdates()
+        }
+        scanBtn.bezelStyle = .rounded
+        scanBtn.bezelColor = .controlAccentColor
+        scanBtn.contentTintColor = .white
+        scanBtn.isEnabled = !controller.scanningSystemUpdates
+        actions.addArrangedSubview(scanBtn)
+
+        let openBtn = ClosureButton(title: "Open System Settings") { [weak self] in
+            self?.controller.openSystemSoftwareUpdate()
+        }
+        openBtn.bezelStyle = .rounded
+        actions.addArrangedSubview(openBtn)
+        contentStack.addArrangedSubview(actions)
+
+        if let err = controller.systemUpdatesError {
+            let errLbl = NSTextField(labelWithString: "Error: \(err)")
+            errLbl.textColor = .systemRed
+            contentStack.addArrangedSubview(errLbl)
+        } else if controller.systemUpdates.isEmpty {
+            let okLbl = NSTextField(labelWithString: controller.scanningSystemUpdates ? "Checking Apple Software Update..." : "No pending driver or system updates found. Click Check Software Update to scan again.")
+            okLbl.textColor = .secondaryLabelColor
+            contentStack.addArrangedSubview(okLbl)
+        } else {
+            for upd in controller.systemUpdates {
+                let row = NSView()
+                row.wantsLayer = true
+                row.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+                row.layer?.cornerRadius = 8
+                row.layer?.borderWidth = 1
+                row.layer?.borderColor = NSColor.separatorColor.cgColor
+                row.heightAnchor.constraint(equalToConstant: 64).isActive = true
+
+                let t = NSTextField(labelWithString: upd.title)
+                t.font = NSFont.systemFont(ofSize: 13.5, weight: .semibold)
+                t.translatesAutoresizingMaskIntoConstraints = false
+                row.addSubview(t)
+
+                let sub = NSTextField(labelWithString: "v\(upd.version)  ·  \(upd.size)\(upd.requiresRestart ? "  ·  Restart required" : "")")
+                sub.font = NSFont.systemFont(ofSize: 11.5)
+                sub.textColor = .secondaryLabelColor
+                sub.translatesAutoresizingMaskIntoConstraints = false
+                row.addSubview(sub)
+
+                let openRowBtn = ClosureButton(title: "Open Settings") { [weak self] in
+                    self?.controller.openSystemSoftwareUpdate()
+                }
+                openRowBtn.bezelStyle = .rounded
+                openRowBtn.translatesAutoresizingMaskIntoConstraints = false
+                row.addSubview(openRowBtn)
+
+                NSLayoutConstraint.activate([
+                    t.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 14),
+                    t.topAnchor.constraint(equalTo: row.topAnchor, constant: 12),
+                    sub.leadingAnchor.constraint(equalTo: t.leadingAnchor),
+                    sub.topAnchor.constraint(equalTo: t.bottomAnchor, constant: 3),
+                    openRowBtn.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -14),
+                    openRowBtn.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+                ])
+                contentStack.addArrangedSubview(row)
+                row.widthAnchor.constraint(equalTo: contentStack.widthAnchor, constant: -40).isActive = true
+            }
+        }
     }
 
     private func buildSettingsView() {

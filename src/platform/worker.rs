@@ -12,6 +12,7 @@ use crate::core::catalog::{
     merge_apps, parse_catalog_json, save_catalog_cache, AppSource, Catalog, CatalogApp,
 };
 use crate::core::config::{AppPaths, ReleaseCache, GITHUB_CACHE_TTL_SECS};
+use crate::core::drivers::{DriverUpdate, InstalledDriver};
 use crate::core::github::{parse_github_releases_json, releases_list_api_url, ReleaseInfo};
 use crate::core::registry::{split_command_line, InstalledRecord};
 use crate::core::state::{AppItem, AppStatus, JobKind, QueuedJob};
@@ -63,6 +64,17 @@ pub enum WorkerEvent {
     JobFinished {
         job: QueuedJob,
         outcome: JobOutcome,
+    },
+    DriversScanned {
+        updates: Result<Vec<DriverUpdate>, String>,
+        installed: Vec<InstalledDriver>,
+        was_online: bool,
+    },
+    DriverInstallFinished {
+        update_id: String,
+        title: String,
+        result: Result<(), String>,
+        reboot_required: bool,
     },
     SelfUpdateLaunched,
 }

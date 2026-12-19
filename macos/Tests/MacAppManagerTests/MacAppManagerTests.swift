@@ -96,5 +96,22 @@ expect(q.popNext()?.appId == "rust-explorer", "runs normal updates before self-u
 q.finishActive(failed: true)
 expect(q.shouldPauseSelfUpdate, "pauses self-update after batch failure")
 
+// 6. macOS softwareupdate --list parsing
+let swuOutput = """
+Software Update Tool
+
+Finding available software
+Software Update found the following new or updated software:
+* Label: Command Line Tools for Xcode-16.2
+\tTitle: Command Line Tools for Xcode, Version: 16.2, Size: 742123K, Recommended: YES,
+* Label: macOS Update-26.7.5
+\tTitle: macOS 26.7.5, Version: 26.7.5, Size: 2140000K, Recommended: YES, Action: restart,
+"""
+let sysUpdates = SystemUpdates.parseListOutput(swuOutput)
+expect(sysUpdates.count == 2, "parses two softwareupdate entries")
+expect(sysUpdates[0].label == "Command Line Tools for Xcode-16.2" && sysUpdates[0].version == "16.2", "parses CLT label and version")
+expect(sysUpdates[1].requiresRestart, "detects restart action")
+expect(SystemUpdates.parseListOutput("No new software available.").isEmpty, "handles no updates available")
+
 print("Summary: \(passed) passed, \(failed) failed")
 if failed > 0 { exit(1) }

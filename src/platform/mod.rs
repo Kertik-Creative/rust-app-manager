@@ -1,3 +1,4 @@
+pub mod drivers_win;
 pub mod http;
 pub mod icons;
 pub mod ipc;

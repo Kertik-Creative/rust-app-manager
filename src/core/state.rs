@@ -11,6 +11,7 @@ pub enum NavView {
     Installed,
     Updates,
     Discover,
+    Drivers,
     Settings,
 }
 

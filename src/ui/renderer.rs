@@ -25,6 +25,7 @@ use windows_numerics::{Matrix3x2, Vector2};
 
 use crate::core::catalog::AppSource;
 use crate::core::config::AppConfig;
+use crate::core::drivers::{DriverUpdate, InstalledDriver};
 use crate::core::state::{AppItem, AppStatus, JobQueue, NavView};
 use crate::core::winget::WingetPackage;
 use crate::platform::icons::{decode_png_icon, extract_file_icon, ExtractedIcon};
@@ -57,6 +58,11 @@ pub struct RenderState<'a> {
     pub config: &'a AppConfig,
     pub data_dir_str: &'a str,
     pub icons_dir: &'a Path,
+    pub driver_updates: &'a [DriverUpdate],
+    pub installed_drivers: &'a [InstalledDriver],
+    pub drivers_scanning: bool,
+    pub drivers_installing_id: Option<&'a str>,
+    pub drivers_error: Option<&'a str>,
 }
 
 pub struct Renderer {
@@ -357,6 +363,7 @@ impl Renderer {
                     NavView::Installed => "Installed",
                     NavView::Updates => "Updates",
                     NavView::Discover => "Discover",
+                    NavView::Drivers => "Drivers",
                     NavView::Settings => "Settings",
                 };
                 self.draw_text(
@@ -379,6 +386,17 @@ impl Renderer {
                         pill,
                         t.text_on_accent,
                     );
+                } else if view == NavView::Drivers && !state.driver_updates.is_empty() {
+                    let pill = Rect::new(rect.right() - 34.0, rect.y + 8.5, 24.0, 19.0);
+                    self.fill_round_rect(&rt, &brush, pill, 9.5, t.accent);
+                    self.draw_text(
+                        &rt,
+                        &brush,
+                        &state.driver_updates.len().to_string(),
+                        &self.fmt_small,
+                        pill,
+                        t.text_on_accent,
+                    );
                 }
             }
 
@@ -388,6 +406,7 @@ impl Renderer {
                 NavView::Installed => "Installed",
                 NavView::Updates => "Updates",
                 NavView::Discover => "Discover",
+                NavView::Drivers => "Drivers",
                 NavView::Settings => "Settings",
             };
             self.draw_text(
@@ -430,12 +449,22 @@ impl Renderer {
                 );
 
                 if let Some(add_rect) = lay.btn_add_repo {
-                    let bg = if state.hover == HitTarget::AddRepo {
-                        t.button_secondary_hover
+                    if state.active_view == NavView::Drivers {
+                        let bg = if state.hover == HitTarget::DriversCheckOnline {
+                            t.accent_hover
+                        } else {
+                            t.accent
+                        };
+                        let lbl = if state.drivers_scanning { "Scanning..." } else { "Check Online" };
+                        self.draw_button(&rt, &brush, add_rect, lbl, bg, t.text_on_accent, None);
                     } else {
-                        t.button_secondary
-                    };
-                    self.draw_button(&rt, &brush, add_rect, "+ GitHub Repo", bg, t.text_primary, Some(t.border_card));
+                        let bg = if state.hover == HitTarget::AddRepo {
+                            t.button_secondary_hover
+                        } else {
+                            t.button_secondary
+                        };
+                        self.draw_button(&rt, &brush, add_rect, "+ GitHub Repo", bg, t.text_primary, Some(t.border_card));
+                    }
                 }
 
                 if let Some(upd_rect) = lay.btn_update_all {
@@ -462,6 +491,8 @@ impl Renderer {
 
             if state.active_view == NavView::Settings {
                 self.draw_settings(&rt, &brush, c_rect, t, state);
+            } else if state.active_view == NavView::Drivers {
+                self.draw_drivers_view(&rt, &brush, c_rect, t, state);
             } else {
                 let mut y_offset = 0.0f32;
                 if let Some(msg) = state.banner_message {
@@ -871,6 +902,109 @@ impl Renderer {
                 t.accent
             };
             self.draw_button(rt, brush, btn, "Install", bg, t.text_on_accent, None);
+        }
+    }
+
+    fn draw_drivers_view(
+        &self,
+        rt: &ID2D1HwndRenderTarget,
+        brush: &ID2D1SolidColorBrush,
+        c_rect: Rect,
+        t: &ThemeTokens,
+        state: &RenderState<'_>,
+    ) {
+        let x = c_rect.x + CONTENT_PAD_X;
+        let w = (c_rect.w - CONTENT_PAD_X * 2.0 - 8.0).max(240.0);
+        let mut y = c_rect.y + 8.0 - state.scroll_y;
+
+        let header = if state.drivers_scanning {
+            "Scanning Windows Update for driver updates..."
+        } else if let Some(err) = state.drivers_error {
+            err
+        } else if state.driver_updates.is_empty() {
+            "Available Driver Updates (up to date — click Check Online to query Microsoft Update)"
+        } else {
+            "Available Driver Updates (Windows Update — requires admin UAC to install)"
+        };
+        if y + 24.0 >= c_rect.y && y <= c_rect.bottom() {
+            self.draw_text(rt, brush, header, &self.fmt_caption, Rect::new(x, y, w, 24.0), t.text_secondary);
+        }
+        y += 30.0;
+
+        for (i, drv) in state.driver_updates.iter().enumerate() {
+            let card = Rect::new(x, y, w, 74.0);
+            if card.bottom() >= c_rect.y && card.y <= c_rect.bottom() {
+                self.fill_round_rect(rt, brush, card, 8.0, t.bg_card);
+                self.stroke_round_rect(rt, brush, card, 8.0, t.border_card, 1.0);
+
+                let badge_rect = Rect::new(card.x + 14.0, card.y + 13.0, 48.0, 48.0);
+                self.fill_round_rect(rt, brush, badge_rect, 11.0, argb_to_color_f(drv.badge_accent_argb()));
+                self.draw_text(rt, brush, drv.short_badge(), &self.fmt_btn, badge_rect, t.text_on_accent);
+
+                let btn = Rect::new(card.right() - 106.0, card.y + 21.0, 90.0, 32.0);
+                let text_x = badge_rect.right() + 14.0;
+                let text_w = (btn.x - text_x - 14.0).max(120.0);
+
+                self.draw_text(rt, brush, &drv.title, &self.fmt_card_title, Rect::new(text_x, card.y + 14.0, text_w, 22.0), t.text_primary);
+                let meta = format!(
+                    "{}  ·  {}{}",
+                    if drv.provider.is_empty() { "Windows Update" } else { drv.provider.as_str() },
+                    drv.driver_class,
+                    if drv.ver_date.is_empty() { String::new() } else { format!("  ·  {}", drv.ver_date) }
+                );
+                self.draw_text(rt, brush, &meta, &self.fmt_body, Rect::new(text_x, card.y + 38.0, text_w, 20.0), t.text_secondary);
+
+                let is_installing = state.drivers_installing_id == Some(drv.update_id.as_str());
+                let (lbl, bg, fg) = if is_installing {
+                    ("Installing...", t.bg_pill, t.text_muted)
+                } else {
+                    (
+                        "Install",
+                        if state.hover == HitTarget::DriverInstall(i) { t.accent_hover } else { t.accent },
+                        t.text_on_accent,
+                    )
+                };
+                self.draw_button(rt, brush, btn, lbl, bg, fg, None);
+            }
+            y += 84.0;
+        }
+
+        y += 14.0;
+        if y + 24.0 >= c_rect.y && y <= c_rect.bottom() {
+            self.draw_text(
+                rt,
+                brush,
+                &format!("Installed Hardware Drivers ({})", state.installed_drivers.len()),
+                &self.fmt_caption,
+                Rect::new(x, y, w, 24.0),
+                t.text_secondary,
+            );
+        }
+        y += 30.0;
+
+        for drv in state.installed_drivers {
+            let row = Rect::new(x, y, w, 46.0);
+            if row.bottom() >= c_rect.y && row.y <= c_rect.bottom() {
+                self.fill_round_rect(rt, brush, row, 7.0, t.bg_card);
+                self.stroke_round_rect(rt, brush, row, 7.0, t.border_card, 1.0);
+                let ver_text = if drv.driver_date.is_empty() {
+                    drv.driver_version.clone()
+                } else {
+                    format!("{}  ·  {}", drv.driver_version, drv.driver_date)
+                };
+                let name_w = (w - 230.0).max(120.0);
+                self.draw_text(rt, brush, &drv.device_name, &self.fmt_card_title, Rect::new(row.x + 14.0, row.y + 6.0, name_w, 18.0), t.text_primary);
+                self.draw_text(
+                    rt,
+                    brush,
+                    &format!("{}  ·  {}", drv.device_class, drv.manufacturer),
+                    &self.fmt_body,
+                    Rect::new(row.x + 14.0, row.y + 24.0, name_w, 16.0),
+                    t.text_muted,
+                );
+                self.draw_text(rt, brush, &ver_text, &self.fmt_body, Rect::new(row.right() - 205.0, row.y, 191.0, 46.0), t.text_secondary);
+            }
+            y += 52.0;
         }
     }
 

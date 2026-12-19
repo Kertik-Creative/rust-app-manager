@@ -107,6 +107,15 @@ pub fn compute_layout(
             ),
         ),
         (
+            NavView::Drivers,
+            Rect::new(
+                10.0,
+                nav_y0 + (nav_h + nav_gap) * 4.0,
+                SIDEBAR_W - 20.0,
+                nav_h,
+            ),
+        ),
+        (
             NavView::Settings,
             Rect::new(10.0, body_bottom - nav_h - 14.0, SIDEBAR_W - 20.0, nav_h),
         ),
@@ -120,7 +129,7 @@ pub fn compute_layout(
     let btn_refresh = Rect::new(right_cursor - 84.0, CAPTION_H + 15.0, 84.0, 32.0);
     right_cursor = btn_refresh.x - 8.0;
 
-    let btn_update_all = if has_updates && active_view != NavView::Settings {
+    let btn_update_all = if has_updates && active_view != NavView::Settings && active_view != NavView::Drivers {
         let r = Rect::new(right_cursor - 104.0, CAPTION_H + 15.0, 104.0, 32.0);
         right_cursor = r.x - 8.0;
         Some(r)
@@ -129,6 +138,10 @@ pub fn compute_layout(
     };
 
     let btn_add_repo = if active_view == NavView::Discover {
+        let r = Rect::new(right_cursor - 118.0, CAPTION_H + 15.0, 118.0, 32.0);
+        right_cursor = r.x - 8.0;
+        Some(r)
+    } else if active_view == NavView::Drivers {
         let r = Rect::new(right_cursor - 118.0, CAPTION_H + 15.0, 118.0, 32.0);
         right_cursor = r.x - 8.0;
         Some(r)
@@ -216,6 +229,8 @@ pub enum HitTarget {
     DrawerLogToggle,
     DrawerCancel,
     WingetSearchRowInstall(usize),
+    DriversCheckOnline,
+    DriverInstall(usize),
     SettingsCatalogEdit,
     SettingsCatalogReset,
     SettingsToggleAutoCheck,

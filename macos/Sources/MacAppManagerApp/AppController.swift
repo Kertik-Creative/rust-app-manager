@@ -7,6 +7,7 @@ public enum NavView: String, CaseIterable {
     case installed = "Installed"
     case updates = "Updates"
     case discover = "Discover"
+    case drivers = "Drivers & System"
     case settings = "Settings"
 }
 
@@ -61,6 +62,9 @@ public final class AppController {
     public var brewSearchResults: [BrewPackage] = []
     public var brewSearching = false
     public var brewSearchError: String? = nil
+    public var systemUpdates: [SystemUpdate] = []
+    public var scanningSystemUpdates = false
+    public var systemUpdatesError: String? = nil
     public var activeDownloadTask: URLSessionDownloadTask? = nil
     public var onChange: (() -> Void)? = nil
 
@@ -262,6 +266,36 @@ public final class AppController {
                 self.bannerMessage = banner
                 self.onChange?()
             }
+        }
+    }
+
+    public func scanSystemUpdates() {
+        guard !scanningSystemUpdates else { return }
+        scanningSystemUpdates = true
+        systemUpdatesError = nil
+        onChange?()
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let (_, out) = try Self.runCaptured("/usr/sbin/softwareupdate", args: ["--list"])
+                let parsed = SystemUpdates.parseListOutput(out)
+                DispatchQueue.main.async {
+                    self.systemUpdates = parsed
+                    self.scanningSystemUpdates = false
+                    self.onChange?()
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.systemUpdatesError = error.localizedDescription
+                    self.scanningSystemUpdates = false
+                    self.onChange?()
+                }
+            }
+        }
+    }
+
+    public func openSystemSoftwareUpdate() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Software-Update-Settings.extension") {
+            NSWorkspace.shared.open(url)
         }
     }
 
@@ -581,7 +615,7 @@ public final class AppController {
     private static func httpGetSync(url: URL, accept: String) throws -> (Data, Int) {
         var req = URLRequest(url: url, timeoutInterval: 20)
         req.setValue(accept, forHTTPHeaderField: "Accept")
-        req.setValue("mac-app-manager/0.2.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("mac-app-manager/0.3.0", forHTTPHeaderField: "User-Agent")
         let sem = DispatchSemaphore(value: 0)
         var result: Result<(Data, Int), Error>?
         URLSession.shared.dataTask(with: req) { data, resp, err in
@@ -600,7 +634,7 @@ public final class AppController {
     private static func downloadFileSync(url: URL, onProgress: @escaping (Int64, Int64) -> Void) throws -> Data {
         var req = URLRequest(url: url, timeoutInterval: 120)
         req.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-        req.setValue("mac-app-manager/0.2.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("mac-app-manager/0.3.0", forHTTPHeaderField: "User-Agent")
         let sem = DispatchSemaphore(value: 0)
         var result: Result<Data, Error>?
         let delegate = DownloadDelegate(onProgress: onProgress) { res in
