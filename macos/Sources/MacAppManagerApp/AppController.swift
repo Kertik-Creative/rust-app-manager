@@ -567,7 +567,7 @@ public final class AppController {
     private static func httpGetSync(url: URL, accept: String) throws -> (Data, Int) {
         var req = URLRequest(url: url, timeoutInterval: 20)
         req.setValue(accept, forHTTPHeaderField: "Accept")
-        req.setValue("mac-app-manager/0.1.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("mac-app-manager/0.2.0", forHTTPHeaderField: "User-Agent")
         let sem = DispatchSemaphore(value: 0)
         var result: Result<(Data, Int), Error>?
         URLSession.shared.dataTask(with: req) { data, resp, err in
@@ -586,7 +586,7 @@ public final class AppController {
     private static func downloadFileSync(url: URL, onProgress: @escaping (Int64, Int64) -> Void) throws -> Data {
         var req = URLRequest(url: url, timeoutInterval: 120)
         req.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-        req.setValue("mac-app-manager/0.1.0", forHTTPHeaderField: "User-Agent")
+        req.setValue("mac-app-manager/0.2.0", forHTTPHeaderField: "User-Agent")
         let sem = DispatchSemaphore(value: 0)
         var result: Result<Data, Error>?
         let delegate = DownloadDelegate(onProgress: onProgress) { res in
