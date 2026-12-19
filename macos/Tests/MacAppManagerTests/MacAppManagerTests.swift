@@ -1,0 +1,100 @@
+import Foundation
+import MacAppManagerCore
+
+private var passed = 0
+private var failed = 0
+
+private func expect(_ condition: Bool, _ message: String) {
+    if condition {
+        passed += 1
+        print("PASS: \(message)")
+    } else {
+        failed += 1
+        fputs("FAIL: \(message)\n", stderr)
+    }
+}
+
+// 1. SemVer (including macOS-prefixed release tags)
+expect(SemVer.parse("v0.3.0") == SemVer(major: 0, minor: 3, patch: 0), "parses v0.3.0")
+expect(SemVer.parse("rust-explorer-macos-feat-v0.3.0") == SemVer(major: 0, minor: 3, patch: 0), "parses prefixed macOS tag")
+expect(SemVer.isNewer(current: "0.1.0", remoteTag: "rust-notepad-macos-feat-v0.2.0"), "detects newer prefixed tag")
+expect(!SemVer.isNewer(current: "0.3.0", remoteTag: "rust-explorer-macos-feat-v0.3.0"), "equal prefixed tag is not newer")
+expect(SemVer.isNewer(current: "0.3.0-rc1", remoteTag: "0.3.0"), "stable beats prerelease")
+
+// 2. Catalog parsing & merge
+let bundled = CatalogLoader.bundledCatalog()
+expect(bundled.apps.contains { $0.id == "rust-explorer" }, "bundled catalog contains rust-explorer")
+expect(CatalogLoader.parseRepoSpec("https://github.com/Kertik-Creative/rust-snip.git/")?.repo == "rust-snip", "parses GitHub URL")
+let merged = CatalogLoader.merge(
+    base: bundled.apps,
+    custom: [CatalogApp.fromUserGitHub(owner: "kertik-creative", repo: "RUST-EXPLORER")]
+)
+expect(merged.count == bundled.apps.filter(\.supportsMacOS).count, "merge deduplicates same GitHub repo")
+
+// 3. GitHub Releases selects macOS asset and skips Windows-only release
+let mixedReleases = """
+[
+  {
+    "tag_name": "v0.4.0",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {"name": "rust-explorer-setup.exe", "browser_download_url": "https://example.com/win.exe", "size": 100}
+    ]
+  },
+  {
+    "tag_name": "rust-explorer-macos-feat-v0.3.0",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {"name": "Mac.Explorer.Installer.pkg", "browser_download_url": "https://example.com/mac.pkg", "size": 200},
+      {"name": "mac-explorer-setup", "browser_download_url": "https://example.com/mac-setup", "size": 300, "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+    ]
+  }
+]
+""".data(using: .utf8)!
+let ghSource = GitHubSource(owner: "Kertik-Creative", repo: "rust-explorer", macosAssetName: "mac-explorer-setup")
+if let parsed = try? GitHubReleases.parseReleasesJSON(mixedReleases, source: ghSource) {
+    expect(parsed.tagName == "rust-explorer-macos-feat-v0.3.0", "picks macOS release over Windows-only release")
+    expect(parsed.assetName == "mac-explorer-setup", "prefers mac-explorer-setup over .pkg")
+    expect(parsed.sha256?.count == 64, "extracts sha256 digest")
+} else {
+    expect(false, "failed to parse mixed releases JSON")
+}
+
+// 4. Homebrew parsing
+let listOut = """
+git 2.48.0
+node 22.12.0
+"""
+let versions = Homebrew.parseListVersions(listOut, isCask: false)
+expect(versions["git"] == "2.48.0", "parses brew list --versions")
+
+let outdatedJSON = """
+{
+  "formulae": [{"name": "git", "current_version": "2.49.0"}],
+  "casks": [{"name": "vlc", "current_version": "3.0.21"}]
+}
+""".data(using: .utf8)!
+let outdated = Homebrew.parseOutdatedJSON(outdatedJSON)
+expect(outdated.formulae["git"] == "2.49.0" && outdated.casks["vlc"] == "3.0.21", "parses brew outdated --json=v2")
+
+let searchOut = """
+==> Formulae
+ripgrep    ripgrep-all
+==> Casks
+firefox    visual-studio-code
+"""
+let searchRows = Homebrew.parseSearchOutput(searchOut)
+expect(searchRows.count == 4 && searchRows[2].isCask && searchRows[2].name == "firefox", "parses brew search output")
+
+// 5. JobQueue self-update always last
+var q = JobQueue()
+q.enqueue(QueuedJob(appId: "rust-app-manager", appName: "Mac App Manager", kind: .update, fromBatch: true, isSelfUpdate: true))
+q.enqueue(QueuedJob(appId: "rust-explorer", appName: "Mac Explorer", kind: .update, fromBatch: true, isSelfUpdate: false))
+expect(q.popNext()?.appId == "rust-explorer", "runs normal updates before self-update")
+q.finishActive(failed: true)
+expect(q.shouldPauseSelfUpdate, "pauses self-update after batch failure")
+
+print("Summary: \(passed) passed, \(failed) failed")
+if failed > 0 { exit(1) }

@@ -1,0 +1,680 @@
+import AppKit
+import Foundation
+import MacAppManagerCore
+
+public enum NavView: String, CaseIterable {
+    case allApps = "All Apps"
+    case installed = "Installed"
+    case updates = "Updates"
+    case discover = "Discover"
+    case settings = "Settings"
+}
+
+public enum AppStatus: Equatable {
+    case unknown
+    case notInstalled
+    case installed(version: String?, unknownVersion: Bool)
+    case updateAvailable(installed: String, available: String)
+    case queued(JobKind)
+    case running(JobKind, label: String, progress: Double?)
+    case failed(String)
+
+    public var isInstalled: Bool {
+        switch self {
+        case .installed, .updateAvailable: return true
+        default: return false
+        }
+    }
+
+    public var hasUpdate: Bool {
+        if case .updateAvailable = self { return true }
+        return false
+    }
+
+    public var isBusy: Bool {
+        switch self {
+        case .queued, .running: return true
+        default: return false
+        }
+    }
+}
+
+public struct AppItem: Identifiable {
+    public let id: String
+    public var catalog: CatalogApp
+    public var isCustom: Bool
+    public var status: AppStatus = .unknown
+    public var installedBundle: InstalledBundle? = nil
+    public var latestRelease: ReleaseInfo? = nil
+}
+
+public final class AppController {
+    public let paths = ManagerPaths.resolve()
+    public var config: AppConfig
+    public var catalog: Catalog
+    public var items: [AppItem] = []
+    public var queue = JobQueue()
+    public var logs: [String] = []
+    public var isRefreshing = false
+    public var brewPath: String? = nil
+    public var bannerMessage: String? = nil
+    public var brewSearchResults: [BrewPackage] = []
+    public var brewSearching = false
+    public var brewSearchError: String? = nil
+    public var activeDownloadTask: URLSessionDownloadTask? = nil
+    public var onChange: (() -> Void)? = nil
+
+    public init() {
+        self.config = AppConfig.load(from: paths.configFile)
+        if let data = try? Data(contentsOf: paths.catalogCacheFile),
+           let cached = try? CatalogLoader.parse(data) {
+            self.catalog = cached
+        } else {
+            self.catalog = CatalogLoader.bundledCatalog()
+        }
+        rebuildInitialItems()
+    }
+
+    private func rebuildInitialItems() {
+        let customIds = Set(config.customApps.map { $0.id.lowercased() })
+        let merged = CatalogLoader.merge(base: catalog.apps, custom: config.customApps)
+        self.items = merged.map { app in
+            AppItem(id: app.id, catalog: app, isCustom: customIds.contains(app.id.lowercased()))
+        }
+    }
+
+    public var updatesCount: Int {
+        items.filter { $0.status.hasUpdate }.count
+    }
+
+    public func pushLog(_ line: String) {
+        DispatchQueue.main.async {
+            self.logs.append(line)
+            if self.logs.count > 400 {
+                self.logs.removeFirst(self.logs.count - 400)
+            }
+            self.onChange?()
+        }
+    }
+
+    public func startRefresh(force: Bool) {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        bannerMessage = nil
+        onChange?()
+
+        let catalogURLStr = config.catalogURL
+        let baseCatalog = catalog
+        let customApps = config.customApps
+        let paths = self.paths
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            var activeCatalog = baseCatalog
+            var banner: String? = nil
+
+            // 1. Fetch remote catalog.json if configured.
+            if let url = URL(string: catalogURLStr), url.scheme == "https" {
+                do {
+                    let (data, status) = try Self.httpGetSync(url: url, accept: "application/json")
+                    if (200...299).contains(status) {
+                        let parsed = try CatalogLoader.parse(data)
+                        activeCatalog = parsed
+                        try? FileManager.default.createDirectory(at: paths.catalogCacheFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try? data.write(to: paths.catalogCacheFile, options: .atomic)
+                    } else if status == 404 {
+                        banner = "Remote catalog.json not published yet — using bundled catalog."
+                    } else {
+                        banner = "Catalog fetch returned HTTP \(status) — using cached/bundled catalog."
+                    }
+                } catch {
+                    banner = "Offline/cached catalog (\(error.localizedDescription))"
+                }
+            }
+
+            // 2. Detect Homebrew.
+            let brew = Homebrew.findBrewExecutable()
+            var brewFormulae: [String: String] = [:]
+            var brewCasks: [String: String] = [:]
+            var outdatedFormulae: [String: String] = [:]
+            var outdatedCasks: [String: String] = [:]
+
+            if let brew = brew {
+                if let (_, out) = try? Self.runCaptured(brew, args: ["list", "--versions"]) {
+                    brewFormulae = Homebrew.parseListVersions(out, isCask: false)
+                }
+                if let (_, out) = try? Self.runCaptured(brew, args: ["list", "--cask", "--versions"]) {
+                    brewCasks = Homebrew.parseListVersions(out, isCask: true)
+                }
+                if let (_, out) = try? Self.runCaptured(brew, args: ["outdated", "--json=v2"]),
+                   let data = out.data(using: .utf8) {
+                    let parsed = Homebrew.parseOutdatedJSON(data)
+                    outdatedFormulae = parsed.formulae
+                    outdatedCasks = parsed.casks
+                }
+            }
+
+            // 3. Merge catalog + custom apps and check installed/update status.
+            let customIds = Set(customApps.map { $0.id.lowercased() })
+            let merged = CatalogLoader.merge(base: activeCatalog.apps, custom: customApps)
+            var releaseCache = ReleaseCache.load(from: paths.releaseCacheFile)
+            let now = Date().timeIntervalSince1970
+            var cacheDirty = false
+            var refreshedItems: [AppItem] = []
+
+            for app in merged {
+                var item = AppItem(id: app.id, catalog: app, isCustom: customIds.contains(app.id.lowercased()))
+                switch app.source {
+                case .githubRelease(let gh):
+                    let bundle = AppDetector.findBundle(for: app)
+                    item.installedBundle = bundle
+
+                    let cacheKey = "\(gh.owner)/\(gh.repo)".lowercased()
+                    var release: ReleaseInfo? = force ? nil : releaseCache.freshRelease(for: cacheKey, now: now)
+                    if release == nil, let apiURL = GitHubReleases.releasesListURL(owner: gh.owner, repo: gh.repo) {
+                        if let (data, status) = try? Self.httpGetSync(url: apiURL, accept: "application/vnd.github+json"),
+                           (200...299).contains(status),
+                           let parsed = try? GitHubReleases.parseReleasesJSON(data, source: gh) {
+                            release = parsed
+                            releaseCache.set(parsed, for: cacheKey, now: now)
+                            cacheDirty = true
+                        } else if let stale = releaseCache.entries[cacheKey]?.release {
+                            release = stale
+                        }
+                    }
+                    item.latestRelease = release
+
+                    if let b = bundle {
+                        let installedVer = b.shortVersion ?? ""
+                        if let rel = release, !installedVer.isEmpty, SemVer.isNewer(current: installedVer, remoteTag: rel.tagName) {
+                            item.status = .updateAvailable(
+                                installed: SemVer.displayTag(installedVer),
+                                available: SemVer.displayTag(rel.tagName)
+                            )
+                        } else if installedVer.isEmpty {
+                            item.status = .installed(version: nil, unknownVersion: true)
+                        } else {
+                            item.status = .installed(version: SemVer.displayTag(installedVer), unknownVersion: false)
+                        }
+                    } else {
+                        item.status = .notInstalled
+                    }
+
+                case .homebrew, .winget:
+                    item.installedBundle = AppDetector.findBundle(for: app)
+                    guard let brewInfo = app.brewIdentifier else {
+                        item.status = .notInstalled
+                        break
+                    }
+                    let key = brewInfo.name.lowercased()
+                    let installedVer = brewInfo.isCask ? brewCasks[key] : brewFormulae[key]
+                    let outdatedVer = brewInfo.isCask ? outdatedCasks[key] : outdatedFormulae[key]
+                    if let cur = installedVer {
+                        if let avail = outdatedVer {
+                            item.status = .updateAvailable(installed: cur, available: avail)
+                        } else {
+                            item.status = .installed(version: cur, unknownVersion: false)
+                        }
+                    } else if let b = item.installedBundle {
+                        item.status = .installed(version: b.shortVersion, unknownVersion: b.shortVersion == nil)
+                    } else if brew == nil {
+                        item.status = .unknown
+                    } else {
+                        item.status = .notInstalled
+                    }
+                }
+                refreshedItems.append(item)
+            }
+
+            if cacheDirty {
+                try? releaseCache.save(to: paths.releaseCacheFile)
+            }
+
+            DispatchQueue.main.async {
+                let busyStates = Dictionary(uniqueKeysWithValues: self.items.compactMap { it -> (String, AppStatus)? in
+                    it.status.isBusy ? (it.id, it.status) : nil
+                })
+                for idx in refreshedItems.indices {
+                    if let st = busyStates[refreshedItems[idx].id] {
+                        refreshedItems[idx].status = st
+                    }
+                }
+                self.catalog = activeCatalog
+                self.brewPath = brew
+                self.items = refreshedItems
+                self.isRefreshing = false
+                if brew == nil && banner == nil {
+                    banner = "Homebrew not found. GitHub apps work normally; Homebrew packages are unavailable."
+                }
+                self.bannerMessage = banner
+                self.onChange?()
+            }
+        }
+    }
+
+    public func searchHomebrew(query: String) {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else {
+            brewSearchResults = []
+            brewSearchError = nil
+            onChange?()
+            return
+        }
+        guard let brew = brewPath ?? Homebrew.findBrewExecutable() else {
+            brewSearchError = "Homebrew (brew) is not installed on this Mac."
+            brewSearchResults = []
+            onChange?()
+            return
+        }
+        brewSearching = true
+        brewSearchError = nil
+        onChange?()
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let (_, out) = try Self.runCaptured(brew, args: ["search", q])
+                let results = Homebrew.parseSearchOutput(out)
+                DispatchQueue.main.async {
+                    self.brewSearching = false
+                    self.brewSearchResults = results
+                    self.onChange?()
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.brewSearching = false
+                    self.brewSearchError = error.localizedDescription
+                    self.brewSearchResults = []
+                    self.onChange?()
+                }
+            }
+        }
+    }
+
+    public func enqueue(appId: String, kind: JobKind, fromBatch: Bool) {
+        guard let idx = items.firstIndex(where: { $0.id == appId }) else { return }
+        let app = items[idx].catalog
+        let job = QueuedJob(
+            appId: app.id,
+            appName: app.macDisplayName,
+            kind: kind,
+            fromBatch: fromBatch,
+            isSelfUpdate: app.id.caseInsensitiveCompare("rust-app-manager") == .orderedSame && kind == .update
+        )
+        if queue.enqueue(job) {
+            items[idx].status = .queued(kind)
+            pumpQueue()
+            onChange?()
+        }
+    }
+
+    public func updateAll() {
+        let ids = items.filter { $0.status.hasUpdate }.map(\.id)
+        for id in ids {
+            enqueue(appId: id, kind: .update, fromBatch: true)
+        }
+    }
+
+    public func cancelPending() {
+        activeDownloadTask?.cancel()
+        activeDownloadTask = nil
+        let removed = queue.cancelPending()
+        for r in removed {
+            if let idx = items.firstIndex(where: { $0.id == r.appId }) {
+                items[idx].status = .unknown
+            }
+        }
+        pushLog("[cancel] Cancelled pending job(s).")
+        onChange?()
+    }
+
+    public func openApp(_ item: AppItem) {
+        if let bundle = item.installedBundle {
+            NSWorkspace.shared.openApplication(at: bundle.url, configuration: .init(), completionHandler: nil)
+        }
+    }
+
+    public func revealInFinder(_ item: AppItem) {
+        if let bundle = item.installedBundle {
+            NSWorkspace.shared.activateFileViewerSelecting([bundle.url])
+        }
+    }
+
+    public func addCustomGitHub(repoSpec: String) -> Bool {
+        guard let parsed = CatalogLoader.parseRepoSpec(repoSpec) else { return false }
+        let app = CatalogApp.fromUserGitHub(owner: parsed.owner, repo: parsed.repo)
+        config.customApps.append(app)
+        try? config.save(to: paths.configFile)
+        startRefresh(force: true)
+        return true
+    }
+
+    public func addAndInstallBrew(_ pkg: BrewPackage) {
+        let app = CatalogApp.fromHomebrew(packageName: pkg.name, displayName: pkg.name, isCask: pkg.isCask)
+        if !items.contains(where: { $0.id == app.id }) {
+            config.customApps.append(app)
+            try? config.save(to: paths.configFile)
+            items.append(AppItem(id: app.id, catalog: app, isCustom: true))
+        }
+        enqueue(appId: app.id, kind: .install, fromBatch: false)
+    }
+
+    public func removeCustom(appId: String) {
+        config.customApps.removeAll { $0.id.caseInsensitiveCompare(appId) == .orderedSame }
+        items.removeAll { $0.id == appId }
+        try? config.save(to: paths.configFile)
+        onChange?()
+    }
+
+    public func setCatalogURL(_ url: String) {
+        config.catalogURL = url
+        try? config.save(to: paths.configFile)
+        startRefresh(force: true)
+    }
+
+    private func pumpQueue() {
+        guard queue.active == nil else { return }
+        if queue.shouldPauseSelfUpdate {
+            bannerMessage = "Self-update paused because an earlier update failed. Review the log first."
+            onChange?()
+            return
+        }
+        guard let job = queue.popNext() else {
+            if !queue.skippedRunning.isEmpty {
+                let skipped = queue.skippedRunning.joined(separator: ", ")
+                bannerMessage = "Skipped running app(s): \(skipped). Quit them and update again."
+            }
+            queue.resetBatchStatsIfIdle()
+            onChange?()
+            return
+        }
+        guard let item = items.first(where: { $0.id == job.appId }) else {
+            queue.finishActive(failed: true)
+            pumpQueue()
+            return
+        }
+        updateStatus(job.appId, .running(job.kind, label: "Starting...", progress: nil))
+        DispatchQueue.global(qos: .userInitiated).async {
+            let outcome = self.executeJob(job, item: item)
+            DispatchQueue.main.async {
+                let failed: Bool
+                switch outcome {
+                case .success:
+                    failed = false
+                    self.pushLog("[done] \(job.appName) finished.")
+                case .skippedRunning(let name):
+                    failed = false
+                    if job.fromBatch {
+                        self.queue.skippedRunning.append(name)
+                    } else {
+                        let alert = NSAlert()
+                        alert.messageText = "Quit \(name) to Update"
+                        alert.informativeText = "\(name) is currently running and does not support automatic restart updates. Please quit it and click Update again."
+                        alert.alertStyle = .warning
+                        alert.runModal()
+                    }
+                case .failed(let msg):
+                    failed = true
+                    self.pushLog("[error] \(job.appName): \(msg)")
+                    self.updateStatus(job.appId, .failed(msg))
+                case .selfUpdateLaunched:
+                    NSApp.terminate(nil)
+                    return
+                }
+                self.queue.finishActive(failed: failed)
+                self.pumpQueue()
+                if self.queue.isIdle {
+                    self.startRefresh(force: false)
+                }
+                self.onChange?()
+            }
+        }
+    }
+
+    private enum JobOutcome {
+        case success
+        case skippedRunning(String)
+        case failed(String)
+        case selfUpdateLaunched
+    }
+
+    private func updateStatus(_ appId: String, _ status: AppStatus) {
+        DispatchQueue.main.async {
+            if let idx = self.items.firstIndex(where: { $0.id == appId }) {
+                self.items[idx].status = status
+                self.onChange?()
+            }
+        }
+    }
+
+    private func executeJob(_ job: QueuedJob, item: AppItem) -> JobOutcome {
+        pushLog("=== \(job.kind.gerund) \(job.appName) ===")
+        switch item.catalog.source {
+        case .githubRelease(let gh):
+            if job.kind == .update && !job.isSelfUpdate && !gh.macosSupportsWaitPid,
+               let bundleId = gh.macosBundleId,
+               !NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).isEmpty {
+                return .skippedRunning(job.appName)
+            }
+
+            if job.kind == .uninstall {
+                if let bundle = item.installedBundle {
+                    do {
+                        try FileManager.default.trashItem(at: bundle.url, resultingItemURL: nil)
+                        pushLog("Moved \(bundle.url.path) to Trash.")
+                        return .success
+                    } catch {
+                        return .failed(error.localizedDescription)
+                    }
+                }
+                return .failed("App bundle not found.")
+            }
+
+            guard let release = item.latestRelease,
+                  let dlStr = release.downloadURL,
+                  let dlURL = URL(string: dlStr) else {
+                return .failed("No macOS installer asset found in latest GitHub release.")
+            }
+            let assetName = release.assetName ?? "setup"
+            let dest = paths.downloadDir.appendingPathComponent("\(item.id)-\(assetName)")
+            try? FileManager.default.createDirectory(at: paths.downloadDir, withIntermediateDirectories: true)
+
+            pushLog("Downloading \(dlStr)")
+            updateStatus(job.appId, .running(job.kind, label: "Downloading...", progress: nil))
+            do {
+                let data = try Self.downloadFileSync(url: dlURL) { done, total in
+                    let frac = total > 0 ? Double(done) / Double(total) : nil
+                    let mb = Double(done) / 1_048_576.0
+                    let label = total > 0
+                        ? String(format: "Downloading %.1f / %.1f MB", mb, Double(total) / 1_048_576.0)
+                        : String(format: "Downloading %.1f MB", mb)
+                    self.updateStatus(job.appId, .running(job.kind, label: label, progress: frac))
+                }
+                try data.write(to: dest, options: .atomic)
+            } catch {
+                try? FileManager.default.removeItem(at: dest)
+                return .failed(error.localizedDescription)
+            }
+
+            if let expected = release.sha256 {
+                updateStatus(job.appId, .running(job.kind, label: "Verifying checksum...", progress: nil))
+                pushLog("Verifying SHA-256 checksum...")
+                guard let actual = try? GitHubReleases.sha256File(at: dest),
+                      actual.caseInsensitiveCompare(expected) == .orderedSame else {
+                    try? FileManager.default.removeItem(at: dest)
+                    return .failed("SHA-256 verification failed.")
+                }
+                pushLog("SHA-256 verified OK.")
+            }
+
+            // Handle .pkg via macOS Installer app or standalone mac-*-setup binary.
+            if dest.pathExtension.lowercased() == "pkg" {
+                pushLog("Opening macOS Installer for \(dest.lastPathComponent)")
+                NSWorkspace.shared.open(dest)
+                return .success
+            }
+
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dest.path)
+            if job.isSelfUpdate {
+                let proc = Process()
+                proc.executableURL = dest
+                proc.arguments = ["--install", "--silent", "--launch", "--wait-pid", "\(ProcessInfo.processInfo.processIdentifier)"]
+                do {
+                    try proc.run()
+                    return .selfUpdateLaunched
+                } catch {
+                    return .failed(error.localizedDescription)
+                }
+            }
+
+            updateStatus(job.appId, .running(job.kind, label: "Running installer...", progress: nil))
+            pushLog("Running \(dest.lastPathComponent) --install --silent")
+            do {
+                let code = try Self.runStreaming(dest.path, args: ["--install", "--silent"]) { line in
+                    self.pushLog(line)
+                }
+                try? FileManager.default.removeItem(at: dest)
+                return code == 0 ? .success : .failed("Installer exited with code \(code).")
+            } catch {
+                try? FileManager.default.removeItem(at: dest)
+                return .failed(error.localizedDescription)
+            }
+
+        case .homebrew, .winget:
+            guard let brew = brewPath ?? Homebrew.findBrewExecutable(),
+                  let info = item.catalog.brewIdentifier else {
+                return .failed("Homebrew is not installed.")
+            }
+            let args: [String]
+            switch job.kind {
+            case .install: args = Homebrew.installArgs(name: info.name, isCask: info.isCask)
+            case .update: args = Homebrew.upgradeArgs(name: info.name, isCask: info.isCask)
+            case .uninstall: args = Homebrew.uninstallArgs(name: info.name, isCask: info.isCask)
+            }
+            updateStatus(job.appId, .running(job.kind, label: "\(job.kind.gerund) via Homebrew...", progress: nil))
+            pushLog("brew \(args.joined(separator: " "))")
+            do {
+                let code = try Self.runStreaming(brew, args: args) { line in
+                    self.pushLog(line)
+                }
+                return code == 0 ? .success : .failed("brew exited with code \(code) (see log).")
+            } catch {
+                return .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    // MARK: - Sync Networking & Process Helpers
+
+    private static func httpGetSync(url: URL, accept: String) throws -> (Data, Int) {
+        var req = URLRequest(url: url, timeoutInterval: 20)
+        req.setValue(accept, forHTTPHeaderField: "Accept")
+        req.setValue("mac-app-manager/0.1.0", forHTTPHeaderField: "User-Agent")
+        let sem = DispatchSemaphore(value: 0)
+        var result: Result<(Data, Int), Error>?
+        URLSession.shared.dataTask(with: req) { data, resp, err in
+            if let err = err {
+                result = .failure(err)
+            } else {
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                result = .success((data ?? Data(), code))
+            }
+            sem.signal()
+        }.resume()
+        sem.wait()
+        return try result!.get()
+    }
+
+    private static func downloadFileSync(url: URL, onProgress: @escaping (Int64, Int64) -> Void) throws -> Data {
+        var req = URLRequest(url: url, timeoutInterval: 120)
+        req.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+        req.setValue("mac-app-manager/0.1.0", forHTTPHeaderField: "User-Agent")
+        let sem = DispatchSemaphore(value: 0)
+        var result: Result<Data, Error>?
+        let delegate = DownloadDelegate(onProgress: onProgress) { res in
+            result = res
+            sem.signal()
+        }
+        let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+        session.dataTask(with: req).resume()
+        sem.wait()
+        session.finishTasksAndInvalidate()
+        return try result!.get()
+    }
+
+    private static func runCaptured(_ executable: String, args: [String]) throws -> (Int32, String) {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: executable)
+        proc.arguments = args
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = pipe
+        try proc.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        proc.waitUntilExit()
+        return (proc.terminationStatus, String(decoding: data, as: UTF8.self))
+    }
+
+    private static func runStreaming(_ executable: String, args: [String], onLine: @escaping (String) -> Void) throws -> Int32 {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: executable)
+        proc.arguments = args
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = pipe
+        let handle = pipe.fileHandleForReading
+        var buffer = Data()
+        handle.readabilityHandler = { h in
+            let chunk = h.availableData
+            guard !chunk.isEmpty else { return }
+            buffer.append(chunk)
+            while let nl = buffer.firstIndex(of: 0x0A) {
+                let lineData = buffer[..<nl]
+                buffer.removeSubrange(...nl)
+                let line = String(decoding: lineData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !line.isEmpty { onLine(line) }
+            }
+        }
+        try proc.run()
+        proc.waitUntilExit()
+        handle.readabilityHandler = nil
+        if !buffer.isEmpty {
+            let line = String(decoding: buffer, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !line.isEmpty { onLine(line) }
+        }
+        return proc.terminationStatus
+    }
+}
+
+private final class DownloadDelegate: NSObject, URLSessionDataDelegate {
+    private var data = Data()
+    private var expectedLength: Int64 = 0
+    private let onProgress: (Int64, Int64) -> Void
+    private let completion: (Result<Data, Error>) -> Void
+
+    init(onProgress: @escaping (Int64, Int64) -> Void, completion: @escaping (Result<Data, Error>) -> Void) {
+        self.onProgress = onProgress
+        self.completion = completion
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            completion(.failure(NSError(domain: "MacAppManager", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"])))
+            completionHandler(.cancel)
+            return
+        }
+        expectedLength = max(0, response.expectedContentLength)
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
+        data.append(chunk)
+        onProgress(Int64(data.count), expectedLength)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error = error {
+            completion(.failure(error))
+        } else {
+            completion(.success(data))
+        }
+    }
+}

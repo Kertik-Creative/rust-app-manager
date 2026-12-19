@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "name": "Kertik-Creative App Catalog",
+  "apps": [
+    {
+      "id": "rust-explorer",
+      "name": "Rust Explorer",
+      "tagline": "Fast native file explorer",
+      "description": "Tabbed native file explorer with instant search, previews, and peer-to-peer LAN sharing.",
+      "category": "Utilities",
+      "featured": true,
+      "badge": "E",
+      "accent": "#0078D4",
+      "homepage": "https://github.com/Kertik-Creative/rust-explorer",
+      "source": {
+        "type": "github_release",
+        "owner": "Kertik-Creative",
+        "repo": "rust-explorer",
+        "asset_name": "rust-explorer-setup.exe",
+        "uninstall_key": "RustExplorer",
+        "exe_name": "rust-explorer.exe",
+        "install_dir_name": "Rust Explorer",
+        "silent_install_args": ["--silent"],
+        "silent_uninstall_args": ["--uninstall", "--silent"],
+        "supports_wait_pid": true,
+        "macos_asset_name": "mac-explorer-setup",
+        "macos_app_name": "Mac Explorer.app",
+        "macos_display_name": "Mac Explorer",
+        "macos_bundle_id": "com.macostools.MacExplorer"
+      }
+    },
+    {
+      "id": "rust-notepad",
+      "name": "Rust Notepad",
+      "tagline": "Minimalist native text editor",
+      "description": "Lightweight tabbed text editor with large-file support.",
+      "category": "Productivity",
+      "featured": true,
+      "badge": "N",
+      "accent": "#0F7B6C",
+      "homepage": "https://github.com/Kertik-Creative/rust-notepad",
+      "source": {
+        "type": "github_release",
+        "owner": "Kertik-Creative",
+        "repo": "rust-notepad",
+        "asset_name": "rust-notepad-setup.exe",
+        "uninstall_key": "RustNotepad",
+        "exe_name": "rust-notepad.exe",
+        "install_dir_name": "Rust Notepad",
+        "silent_install_args": ["--silent"],
+        "silent_uninstall_args": ["--uninstall", "--silent"],
+        "supports_wait_pid": false,
+        "macos_asset_name": "mac-notepad-setup",
+        "macos_app_name": "Mac Notepad.app",
+        "macos_display_name": "Mac Notepad",
+        "macos_bundle_id": "com.macostools.MacNotepad"
+      }
+    },
+    {
+      "id": "rust-snip",
+      "name": "Rust Snip",
+      "tagline": "Screen capture, annotations, and OCR",
+      "description": "Fast screen capture utility with native annotation tools and OCR.",
+      "category": "Utilities",
+      "featured": true,
+      "badge": "S",
+      "accent": "#C2410C",
+      "homepage": "https://github.com/Kertik-Creative/rust-snip",
+      "source": {
+        "type": "github_release",
+        "owner": "Kertik-Creative",
+        "repo": "rust-snip",
+        "asset_name": "rust-snip-setup.exe",
+        "uninstall_key": "RustSnip",
+        "exe_name": "rust-snip.exe",
+        "install_dir_name": "Rust Snip",
+        "silent_install_args": ["--silent"],
+        "silent_uninstall_args": ["--uninstall", "--silent"],
+        "supports_wait_pid": false,
+        "macos_asset_name": "mac-snip-setup",
+        "macos_app_name": "Mac Snip.app",
+        "macos_display_name": "Mac Snip",
+        "macos_bundle_id": "com.macostools.MacSnip"
+      }
+    },
+    {
+      "id": "rust-app-manager",
+      "name": "Rust App Manager",
+      "tagline": "Kertik-Creative app hub & updater",
+      "description": "Native Creative Cloud-style manager for Kertik-Creative apps and system packages (winget / Homebrew).",
+      "category": "Utilities",
+      "featured": false,
+      "badge": "M",
+      "accent": "#5B5FC7",
+      "homepage": "https://github.com/Kertik-Creative/rust-app-manager",
+      "source": {
+        "type": "github_release",
+        "owner": "Kertik-Creative",
+        "repo": "rust-app-manager",
+        "asset_name": "rust-app-manager-setup.exe",
+        "uninstall_key": "RustAppManager",
+        "exe_name": "rust-app-manager.exe",
+        "install_dir_name": "Rust App Manager",
+        "silent_install_args": ["--silent"],
+        "silent_uninstall_args": ["--uninstall", "--silent"],
+        "supports_wait_pid": true,
+        "macos_asset_name": "mac-app-manager-setup",
+        "macos_app_name": "Mac App Manager.app",
+        "macos_display_name": "Mac App Manager",
+        "macos_bundle_id": "com.macostools.MacAppManager",
+        "macos_supports_wait_pid": true
+      }
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "tagline": "Distributed version control",
+      "description": "Git CLI and tools managed via winget (Windows) or Homebrew (macOS).",
+      "category": "Developer",
+      "featured": false,
+      "badge": "G",
+      "accent": "#F05032",
+      "homepage": "https://git-scm.com",
+      "source": {
+        "type": "winget",
+        "package_id": "Git.Git",
+        "brew_formula": "git"
+      }
+    },
+    {
+      "id": "vscode",
+      "name": "Visual Studio Code",
+      "tagline": "Extensible code editor",
+      "description": "Microsoft's lightweight source code editor managed via winget or Homebrew cask.",
+      "category": "Developer",
+      "featured": false,
+      "badge": "VS",
+      "accent": "#007ACC",
+      "homepage": "https://code.visualstudio.com",
+      "source": {
+        "type": "winget",
+        "package_id": "Microsoft.VisualStudioCode",
+        "brew_cask": "visual-studio-code",
+        "macos_app_name": "Visual Studio Code.app"
+      }
+    },
+    {
+      "id": "powertoys",
+      "name": "Microsoft PowerToys",
+      "tagline": "Windows power-user utilities",
+      "description": "FancyZones, Command Palette, Color Picker, and more managed via winget.",
+      "category": "Utilities",
+      "featured": false,
+      "badge": "PT",
+      "accent": "#0067C0",
+      "homepage": "https://learn.microsoft.com/windows/powertoys/",
+      "source": {
+        "type": "winget",
+        "package_id": "Microsoft.PowerToys"
+      }
+    },
+    {
+      "id": "7zip",
+      "name": "7-Zip",
+      "tagline": "Fast file archiver",
+      "description": "High-compression open-source file archiver managed via winget or Homebrew.",
+      "category": "Utilities",
+      "featured": false,
+      "badge": "7z",
+      "accent": "#334155",
+      "homepage": "https://www.7-zip.org",
+      "source": {
+        "type": "winget",
+        "package_id": "7zip.7zip",
+        "brew_formula": "sevenzip"
+      }
+    },
+    {
+      "id": "vlc",
+      "name": "VLC Media Player",
+      "tagline": "Universal media player",
+      "description": "Cross-platform open-source multimedia player managed via winget or Homebrew cask.",
+      "category": "Media",
+      "featured": false,
+      "badge": "V",
+      "accent": "#EA580C",
+      "homepage": "https://www.videolan.org/vlc/",
+      "source": {
+        "type": "winget",
+        "package_id": "VideoLAN.VLC",
+        "brew_cask": "vlc",
+        "macos_app_name": "VLC.app"
+      }
+    }
+  ]
+}
