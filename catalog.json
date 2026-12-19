@@ -116,6 +116,31 @@
       }
     },
     {
+      "id": "diffmap",
+      "name": "diffmap",
+      "tagline": "Blast-radius diff maps & MCP server",
+      "description": "Deterministic blast-radius review maps and token-budgeted git diff compression for humans and AI coding agents.",
+      "category": "Developer",
+      "featured": true,
+      "badge": "dm",
+      "accent": "#1E293B",
+      "icon_url": "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/diffmap.png",
+      "homepage": "https://github.com/Kertik-Creative/diffmap",
+      "source": {
+        "type": "github_release",
+        "owner": "Kertik-Creative",
+        "repo": "diffmap",
+        "asset_pattern": "windows",
+        "exe_name": "diffmap.exe",
+        "silent_install_args": [],
+        "silent_uninstall_args": [],
+        "supports_wait_pid": false,
+        "macos_asset_name": "diffmap-x86_64-apple-darwin.tar.gz",
+        "macos_display_name": "diffmap",
+        "macos_cli_name": "diffmap"
+      }
+    },
+    {
       "id": "git",
       "name": "Git",
       "tagline": "Distributed version control",

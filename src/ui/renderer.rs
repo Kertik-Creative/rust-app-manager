@@ -26,6 +26,7 @@ use windows_numerics::{Matrix3x2, Vector2};
 use crate::core::catalog::AppSource;
 use crate::core::config::AppConfig;
 use crate::core::drivers::{DriverUpdate, InstalledDriver};
+use crate::core::grading::compute_app_grade;
 use crate::core::state::{AppItem, AppStatus, JobQueue, NavView};
 use crate::core::winget::WingetPackage;
 use crate::platform::icons::{decode_png_icon, extract_file_icon, ExtractedIcon};
@@ -746,6 +747,14 @@ impl Renderer {
             if cat_pill.right() < primary_rect.x - 10.0 {
                 self.fill_round_rect(rt, brush, cat_pill, 4.0, t.bg_pill);
                 self.draw_text(rt, brush, &item.catalog.category, &self.fmt_small, cat_pill, t.text_muted);
+
+                let grade = compute_app_grade(item);
+                let grade_pill = Rect::new(cat_pill.right() + 6.0, card.y + 15.0, 28.0, 18.0);
+                if grade_pill.right() < primary_rect.x - 10.0 {
+                    let gc = argb_to_color_f(grade.color_argb);
+                    self.fill_round_rect(rt, brush, grade_pill, 4.0, gc);
+                    self.draw_text(rt, brush, grade.letter, &self.fmt_small, grade_pill, t.text_on_accent);
+                }
             }
         }
 

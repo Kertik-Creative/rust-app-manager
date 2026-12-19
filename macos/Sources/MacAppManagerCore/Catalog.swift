@@ -207,6 +207,7 @@ public struct GitHubSource: Codable, Equatable, Sendable {
     public let macosAppName: String?
     public let macosDisplayName: String?
     public let macosBundleId: String?
+    public let macosCliName: String?
     public let macosSupportsWaitPid: Bool
     public let sha256: String?
 
@@ -216,6 +217,7 @@ public struct GitHubSource: Codable, Equatable, Sendable {
         case macosAppName = "macos_app_name"
         case macosDisplayName = "macos_display_name"
         case macosBundleId = "macos_bundle_id"
+        case macosCliName = "macos_cli_name"
         case macosSupportsWaitPid = "macos_supports_wait_pid"
     }
 
@@ -227,6 +229,7 @@ public struct GitHubSource: Codable, Equatable, Sendable {
         macosAppName = try c.decodeIfPresent(String.self, forKey: .macosAppName)
         macosDisplayName = try c.decodeIfPresent(String.self, forKey: .macosDisplayName)
         macosBundleId = try c.decodeIfPresent(String.self, forKey: .macosBundleId)
+        macosCliName = try c.decodeIfPresent(String.self, forKey: .macosCliName)
         macosSupportsWaitPid = try c.decodeIfPresent(Bool.self, forKey: .macosSupportsWaitPid) ?? false
         sha256 = try c.decodeIfPresent(String.self, forKey: .sha256)
     }
@@ -238,6 +241,7 @@ public struct GitHubSource: Codable, Equatable, Sendable {
         macosAppName: String? = nil,
         macosDisplayName: String? = nil,
         macosBundleId: String? = nil,
+        macosCliName: String? = nil,
         macosSupportsWaitPid: Bool = false,
         sha256: String? = nil
     ) {
@@ -247,6 +251,7 @@ public struct GitHubSource: Codable, Equatable, Sendable {
         self.macosAppName = macosAppName
         self.macosDisplayName = macosDisplayName
         self.macosBundleId = macosBundleId
+        self.macosCliName = macosCliName
         self.macosSupportsWaitPid = macosSupportsWaitPid
         self.sha256 = sha256
     }
@@ -499,6 +504,27 @@ public enum CatalogLoader {
                             macosDisplayName: "Mac App Manager",
                             macosBundleId: "com.macostools.MacAppManager",
                             macosSupportsWaitPid: true
+                        )
+                    )
+                ),
+                CatalogApp(
+                    id: "diffmap",
+                    name: "diffmap",
+                    tagline: "Blast-radius diff maps & MCP server",
+                    description: "Deterministic blast-radius review maps and token-budgeted git diff compression.",
+                    category: "Developer",
+                    featured: true,
+                    badge: "dm",
+                    accent: "#1E293B",
+                    iconURL: "https://raw.githubusercontent.com/Kertik-Creative/rust-app-manager/main/icons/diffmap.png",
+                    homepage: "https://github.com/Kertik-Creative/diffmap",
+                    source: .githubRelease(
+                        GitHubSource(
+                            owner: "Kertik-Creative",
+                            repo: "diffmap",
+                            macosAssetName: "diffmap-x86_64-apple-darwin.tar.gz",
+                            macosDisplayName: "diffmap",
+                            macosCliName: "diffmap"
                         )
                     )
                 ),

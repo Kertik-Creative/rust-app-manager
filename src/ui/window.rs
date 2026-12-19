@@ -61,6 +61,7 @@ const CMD_UNINSTALL: usize = 13;
 const CMD_OPEN_FOLDER: usize = 14;
 const CMD_HOMEPAGE: usize = 15;
 const CMD_REMOVE_CUSTOM: usize = 16;
+const CMD_GRADE_INFO: usize = 17;
 
 struct AppWindowState {
     hwnd: HWND,
@@ -820,6 +821,7 @@ impl AppWindowState {
             if !item.catalog.homepage.is_empty() {
                 let _ = AppendMenuW(menu, MF_STRING, CMD_HOMEPAGE, w!("Open Homepage / Releases"));
             }
+            let _ = AppendMenuW(menu, MF_STRING, CMD_GRADE_INFO, w!("Grade Breakdown..."));
             if item.status.is_installed() {
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
                 let _ = AppendMenuW(menu, MF_STRING, CMD_UNINSTALL, w!("Uninstall"));
@@ -856,6 +858,22 @@ impl AppWindowState {
                 CMD_UPDATE => self.enqueue_job(item.catalog.id, JobKind::Update, false),
                 CMD_REINSTALL => self.enqueue_job(item.catalog.id, JobKind::Install, false),
                 CMD_HOMEPAGE => shell_open(&item.catalog.homepage),
+                CMD_GRADE_INFO => {
+                    let grade = crate::core::grading::compute_app_grade(&item);
+                    let body = format!(
+                        "{}: {} ({}/100)\n\n{}",
+                        item.catalog.name,
+                        grade.letter,
+                        grade.score,
+                        grade.reasons.join("\n")
+                    );
+                    show_msg_box(
+                        self.hwnd,
+                        "App Grade Breakdown",
+                        &body,
+                        MB_OK | MB_ICONINFORMATION,
+                    );
+                }
                 CMD_UNINSTALL => {
                     if show_msg_box(
                         self.hwnd,

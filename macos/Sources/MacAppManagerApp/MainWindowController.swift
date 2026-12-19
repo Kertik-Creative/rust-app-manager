@@ -493,10 +493,21 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
         } else {
             sourceTag = "Homebrew"
         }
+        let grade = computeGrade(for: item)
         let title = NSTextField(labelWithString: "\(item.catalog.macDisplayName)  ·  \(sourceTag)  ·  \(item.catalog.category)")
         title.font = NSFont.systemFont(ofSize: 14, weight: .semibold)
         title.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(title)
+
+        let gradePill = NSTextField(labelWithString: grade.letter)
+        gradePill.alignment = .center
+        gradePill.font = NSFont.systemFont(ofSize: 11, weight: .bold)
+        gradePill.textColor = .white
+        gradePill.wantsLayer = true
+        gradePill.layer?.backgroundColor = colorFromHex(grade.hexColor).cgColor
+        gradePill.layer?.cornerRadius = 4
+        gradePill.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(gradePill)
 
         let desc = NSTextField(labelWithString: item.catalog.tagline)
         desc.font = NSFont.systemFont(ofSize: 12)
@@ -565,6 +576,13 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
             if let url = URL(string: item.catalog.homepage), !item.catalog.homepage.isEmpty {
                 menu.addItem(withClosure("Open Homepage / Releases") { NSWorkspace.shared.open(url) })
             }
+            menu.addItem(withClosure("Grade Breakdown...") {
+                let g = self.computeGrade(for: item)
+                let alert = NSAlert()
+                alert.messageText = "\(item.catalog.macDisplayName): \(g.letter) (\(g.score)/100)"
+                alert.informativeText = g.reasons.joined(separator: "\n")
+                alert.runModal()
+            })
             if item.status.isInstalled {
                 menu.addItem(.separator())
                 menu.addItem(withClosure("Uninstall") {
@@ -594,6 +612,11 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
             title.leadingAnchor.constraint(equalTo: badge.trailingAnchor, constant: 14),
             title.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
 
+            gradePill.leadingAnchor.constraint(equalTo: title.trailingAnchor, constant: 8),
+            gradePill.centerYAnchor.constraint(equalTo: title.centerYAnchor),
+            gradePill.widthAnchor.constraint(equalToConstant: 28),
+            gradePill.heightAnchor.constraint(equalToConstant: 18),
+
             desc.leadingAnchor.constraint(equalTo: title.leadingAnchor),
             desc.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
 
@@ -609,6 +632,29 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
             primary.widthAnchor.constraint(equalToConstant: 88),
         ])
         return card
+    }
+
+    private func computeGrade(for item: AppItem) -> AppGrade {
+        let isInstalled = item.status.isInstalled
+        let unknownVer: Bool
+        if case .installed(_, let u) = item.status { unknownVer = u } else { unknownVer = false }
+        let isFailed: Bool
+        if case .failed = item.status { isFailed = true } else { isFailed = false }
+        let hasReleaseOrPkg = item.latestRelease != nil || item.catalog.directMacDownload != nil || (controller.brewPath != nil && item.catalog.isHomebrew)
+        let supportsWaitPid: Bool
+        if case .githubRelease(let gh) = item.catalog.source { supportsWaitPid = gh.macosSupportsWaitPid } else { supportsWaitPid = false }
+        return AppGrading.compute(
+            isInstalled: isInstalled,
+            unknownVersion: unknownVer,
+            hasUpdate: item.status.hasUpdate,
+            isFailed: isFailed,
+            hasReleaseOrPackage: hasReleaseOrPkg,
+            hasSHA256: item.latestRelease?.sha256 != nil,
+            isManagedPackage: controller.brewPath != nil && item.catalog.isHomebrew,
+            hasIcon: item.catalog.iconURL?.hasPrefix("https://") == true,
+            hasHomepage: !item.catalog.homepage.isEmpty,
+            supportsWaitPid: supportsWaitPid
+        )
     }
 
     private func makeBrewSearchRow(_ pkg: BrewPackage) -> NSView {

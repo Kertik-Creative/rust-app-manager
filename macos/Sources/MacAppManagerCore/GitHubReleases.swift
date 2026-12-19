@@ -114,8 +114,12 @@ public enum GitHubReleases {
         }) {
             return match
         }
-        // 3. Installer .pkg fallback.
+        // 3. CLI tarball or Installer .pkg fallback.
         return httpsAssets.first(where: { $0.name.lowercased().hasSuffix(".pkg") })
+            ?? httpsAssets.first(where: {
+                let low = $0.name.lowercased()
+                return (low.contains("darwin") || low.contains("macos")) && low.hasSuffix(".tar.gz")
+            })
     }
 
     private static func extractSHA256(_ digest: String?) -> String? {

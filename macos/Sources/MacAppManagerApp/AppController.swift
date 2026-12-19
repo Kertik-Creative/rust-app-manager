@@ -199,6 +199,15 @@ public final class AppController {
                         } else {
                             item.status = .installed(version: SemVer.displayTag(installedVer), unknownVersion: false)
                         }
+                    } else if let cliName = gh.macosCliName, let cliInfo = Self.probeCliBinary(named: cliName) {
+                        if let rel = release, let localVer = cliInfo.version, SemVer.isNewer(current: localVer, remoteTag: rel.tagName) {
+                            item.status = .updateAvailable(
+                                installed: SemVer.displayTag(localVer),
+                                available: SemVer.displayTag(rel.tagName)
+                            )
+                        } else {
+                            item.status = .installed(version: cliInfo.version.map(SemVer.displayTag), unknownVersion: cliInfo.version == nil)
+                        }
                     } else {
                         item.status = .notInstalled
                     }
@@ -513,6 +522,15 @@ public final class AppController {
             }
 
             if job.kind == .uninstall {
+                if let cliName = gh.macosCliName, let cli = Self.probeCliBinary(named: cliName) {
+                    do {
+                        try FileManager.default.removeItem(atPath: cli.path)
+                        pushLog("Removed CLI binary \(cli.path)")
+                        return .success
+                    } catch {
+                        return .failed(error.localizedDescription)
+                    }
+                }
                 if let bundle = item.installedBundle {
                     do {
                         try FileManager.default.trashItem(at: bundle.url, resultingItemURL: nil)
@@ -560,6 +578,11 @@ public final class AppController {
                     return .failed("SHA-256 verification failed.")
                 }
                 pushLog("SHA-256 verified OK.")
+            }
+
+            // Handle .tar.gz CLI binaries (e.g. diffmap) into ~/.local/bin/<name>.
+            if dest.lastPathComponent.lowercased().hasSuffix(".tar.gz"), let cliName = gh.macosCliName {
+                return installCliTarball(tarball: dest, cliName: cliName)
             }
 
             // Handle .pkg via macOS Installer app or standalone mac-*-setup binary.
@@ -744,6 +767,53 @@ public final class AppController {
         }
     }
 
+    private func installCliTarball(tarball: URL, cliName: String) -> JobOutcome {
+        let fm = FileManager.default
+        let extractDir = paths.downloadDir.appendingPathComponent("cli-\(cliName)-\(UUID().uuidString)", isDirectory: true)
+        let binDir = fm.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin", isDirectory: true)
+        try? fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: binDir, withIntermediateDirectories: true)
+        defer {
+            try? fm.removeItem(at: extractDir)
+            try? fm.removeItem(at: tarball)
+        }
+        pushLog("Extracting CLI archive \(tarball.lastPathComponent)...")
+        guard (try? Self.runCaptured("/usr/bin/tar", args: ["-xzf", tarball.path, "-C", extractDir.path]).0) == 0 else {
+            return .failed("Failed to extract .tar.gz archive.")
+        }
+        let candidate = extractDir.appendingPathComponent(cliName)
+        guard fm.fileExists(atPath: candidate.path) else {
+            return .failed("Binary '\(cliName)' not found inside archive.")
+        }
+        let dest = binDir.appendingPathComponent(cliName)
+        try? fm.removeItem(at: dest)
+        do {
+            try fm.moveItem(at: candidate, to: dest)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dest.path)
+            _ = try? Self.runCaptured("/usr/bin/xattr", args: ["-d", "com.apple.quarantine", dest.path])
+            pushLog("Installed CLI binary to \(dest.path)")
+            return .success
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    private static func probeCliBinary(named name: String) -> (path: String, version: String?)? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let candidates = [
+            "\(home)/.local/bin/\(name)",
+            "/usr/local/bin/\(name)",
+            "/opt/homebrew/bin/\(name)",
+        ]
+        for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
+            let ver = (try? runCaptured(path, args: ["--version"])).flatMap { code, out in
+                code == 0 ? SemVer.parse(out).map { "v\($0.major).\($0.minor).\($0.patch)" } : nil
+            }
+            return (path, ver)
+        }
+        return nil
+    }
+
     private static func probeSystemGitVersion() -> String? {
         guard FileManager.default.isExecutableFile(atPath: "/usr/bin/git"),
               let (code, out) = try? runCaptured("/usr/bin/git", args: ["--version"]),
@@ -758,7 +828,7 @@ public final class AppController {
     private static func httpGetSync(url: URL, accept: String) throws -> (Data, Int) {
         var req = URLRequest(url: url, timeoutInterval: 20)
         req.setValue(accept, forHTTPHeaderField: "Accept")
-        req.setValue("mac-app-manager/0.3.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("mac-app-manager/0.4.0", forHTTPHeaderField: "User-Agent")
         let sem = DispatchSemaphore(value: 0)
         var result: Result<(Data, Int), Error>?
         URLSession.shared.dataTask(with: req) { data, resp, err in
@@ -777,7 +847,7 @@ public final class AppController {
     private static func downloadFileSync(url: URL, onProgress: @escaping (Int64, Int64) -> Void) throws -> Data {
         var req = URLRequest(url: url, timeoutInterval: 120)
         req.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-        req.setValue("mac-app-manager/0.3.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("mac-app-manager/0.4.0", forHTTPHeaderField: "User-Agent")
         let sem = DispatchSemaphore(value: 0)
         var result: Result<Data, Error>?
         let delegate = DownloadDelegate(onProgress: onProgress) { res in

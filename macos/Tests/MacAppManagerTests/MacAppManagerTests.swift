@@ -125,5 +125,19 @@ let sampleHdiutilPlist = """
 """.data(using: .utf8)!
 expect(DirectInstaller.parseMountPoints(plistData: sampleHdiutilPlist) == ["/Volumes/VLC media player"], "parses hdiutil mount point")
 
+// 8. Grading system
+let topGrade = AppGrading.compute(
+    isInstalled: true, unknownVersion: false, hasUpdate: false, isFailed: false,
+    hasReleaseOrPackage: true, hasSHA256: true, isManagedPackage: false,
+    hasIcon: true, hasHomepage: true, supportsWaitPid: true
+)
+expect(topGrade.letter == "A+" && topGrade.score == 100, "perfect app grades A+ (100)")
+let failGrade = AppGrading.compute(
+    isInstalled: false, unknownVersion: false, hasUpdate: false, isFailed: true,
+    hasReleaseOrPackage: false, hasSHA256: false, isManagedPackage: false,
+    hasIcon: false, hasHomepage: false, supportsWaitPid: false
+)
+expect(failGrade.letter == "D" && failGrade.score < 50, "failed app grades D")
+
 print("Summary: \(passed) passed, \(failed) failed")
 if failed > 0 { exit(1) }
