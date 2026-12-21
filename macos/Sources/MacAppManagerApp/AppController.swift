@@ -72,6 +72,7 @@ public final class AppController {
     public var activeDownloadTask: URLSessionDownloadTask? = nil
     private var needsFollowUpRefresh = false
     public var onChange: (() -> Void)? = nil
+    public var onStatusUpdate: ((String, AppStatus) -> Void)? = nil
 
     public init() {
         self.config = AppConfig.load(from: paths.configFile)
@@ -645,8 +646,14 @@ public final class AppController {
 
     private func updateStatus(_ appId: String, _ status: AppStatus) {
         DispatchQueue.main.async {
-            if let idx = self.items.firstIndex(where: { $0.id == appId }) {
-                self.items[idx].status = status
+            guard let idx = self.items.firstIndex(where: { $0.id == appId }) else { return }
+            let previous = self.items[idx].status
+            guard previous != status else { return }
+            self.items[idx].status = status
+            // Fast path: if only a running progress label changed, update just that card without rebuilding all 29 cards.
+            if case .running = previous, case .running = status, let handler = self.onStatusUpdate {
+                handler(appId, status)
+            } else {
                 self.onChange?()
             }
         }
@@ -1097,6 +1104,8 @@ public final class AppController {
 private final class DownloadDelegate: NSObject, URLSessionDataDelegate {
     private var data = Data()
     private var expectedLength: Int64 = 0
+    private var lastProgressEmit: CFAbsoluteTime = 0
+    private var completed = false
     private let onProgress: (Int64, Int64) -> Void
     private let completion: (Result<Data, Error>) -> Void
 
@@ -1105,9 +1114,15 @@ private final class DownloadDelegate: NSObject, URLSessionDataDelegate {
         self.completion = completion
     }
 
+    private func finish(_ result: Result<Data, Error>) {
+        guard !completed else { return }
+        completed = true
+        completion(result)
+    }
+
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            completion(.failure(NSError(domain: "MacAppManager", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"])))
+            finish(.failure(NSError(domain: "MacAppManager", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"])))
             completionHandler(.cancel)
             return
         }
@@ -1117,14 +1132,20 @@ private final class DownloadDelegate: NSObject, URLSessionDataDelegate {
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
         data.append(chunk)
-        onProgress(Int64(data.count), expectedLength)
+        let now = CFAbsoluteTimeGetCurrent()
+        let count = Int64(data.count)
+        let isDone = expectedLength > 0 && count >= expectedLength
+        if isDone || (now - lastProgressEmit) >= 0.15 {
+            lastProgressEmit = now
+            onProgress(count, expectedLength)
+        }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         if let error = error {
-            completion(.failure(error))
+            finish(.failure(error))
         } else {
-            completion(.success(data))
+            finish(.success(data))
         }
     }
 }

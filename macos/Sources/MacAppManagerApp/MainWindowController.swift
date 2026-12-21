@@ -6,6 +6,10 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
     private var activeView: NavView = .allApps
     private var logExpanded = false
     private var searchQuery = ""
+    private var iconCache: [String: NSImage] = [:]
+    private var missingIcons: Set<String> = []
+    private var cardStatusLabels: [String: NSTextField] = [:]
+    private var reloadScheduled = false
 
     private let sidebarStack = NSStackView()
     private let navButtons: [NavView: NSButton] = {
@@ -52,8 +56,32 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
         window.center()
         super.init(window: window)
         buildUI()
-        controller.onChange = { [weak self] in self?.reloadUI() }
+        controller.onChange = { [weak self] in self?.scheduleReloadUI() }
+        controller.onStatusUpdate = { [weak self] appId, status in
+            self?.applyInlineStatusUpdate(appId: appId, status: status)
+        }
         reloadUI()
+    }
+
+    private func scheduleReloadUI() {
+        guard !reloadScheduled else { return }
+        reloadScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.reloadScheduled = false
+            self.reloadUI()
+        }
+    }
+
+    private func applyInlineStatusUpdate(appId: String, status: AppStatus) {
+        guard case .running(_, let label, _) = status else {
+            scheduleReloadUI()
+            return
+        }
+        if let lbl = cardStatusLabels[appId] {
+            lbl.stringValue = label
+            lbl.textColor = .controlAccentColor
+        }
     }
 
     required init?(coder: NSCoder) {
@@ -388,6 +416,7 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
         }
 
         // Rebuild cards.
+        cardStatusLabels.removeAll(keepingCapacity: true)
         for sub in contentStack.arrangedSubviews {
             contentStack.removeArrangedSubview(sub)
             sub.removeFromSuperview()
@@ -460,16 +489,23 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
         let badge: NSView
         let cachedIconURL = controller.paths.iconsDir.appendingPathComponent("\(item.id).png")
         if let bundle = item.installedBundle {
+            let cacheKey = "bundle:\(bundle.url.path)"
+            let icon: NSImage
+            if let hit = iconCache[cacheKey] {
+                icon = hit
+            } else {
+                let loaded = NSWorkspace.shared.icon(forFile: bundle.url.path)
+                loaded.size = NSSize(width: 46, height: 46)
+                iconCache[cacheKey] = loaded
+                icon = loaded
+            }
             let iconView = NSImageView()
-            let icon = NSWorkspace.shared.icon(forFile: bundle.url.path)
-            icon.size = NSSize(width: 46, height: 46)
             iconView.image = icon
             iconView.imageScaling = .scaleProportionallyUpOrDown
             iconView.translatesAutoresizingMaskIntoConstraints = false
             badge = iconView
-        } else if let remoteImg = NSImage(contentsOf: cachedIconURL) {
+        } else if let remoteImg = loadCachedRemoteIcon(id: item.id, url: cachedIconURL) {
             let iconView = NSImageView()
-            remoteImg.size = NSSize(width: 46, height: 46)
             iconView.image = remoteImg
             iconView.imageScaling = .scaleProportionallyUpOrDown
             iconView.translatesAutoresizingMaskIntoConstraints = false
@@ -548,6 +584,7 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
         statusLabel.textColor = statusColor
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(statusLabel)
+        cardStatusLabels[item.id] = statusLabel
 
         let primaryTitle: String
         switch item.status {
@@ -646,6 +683,24 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
             primary.widthAnchor.constraint(equalToConstant: 88),
         ])
         return card
+    }
+
+    private func loadCachedRemoteIcon(id: String, url: URL) -> NSImage? {
+        let key = "remote:\(id)"
+        if let hit = iconCache[key] {
+            return hit
+        }
+        if missingIcons.contains(key) {
+            return nil
+        }
+        guard FileManager.default.fileExists(atPath: url.path),
+              let img = NSImage(contentsOf: url) else {
+            missingIcons.insert(key)
+            return nil
+        }
+        img.size = NSSize(width: 46, height: 46)
+        iconCache[key] = img
+        return img
     }
 
     private func computeGrade(for item: AppItem) -> AppGrade {
