@@ -168,6 +168,36 @@ expect(MacPorts.parseOutdatedOutput(portOutdated)["jq"] == "1.7.1", "parses MacP
 let portSearch = "ripgrep\t14.1.1\ttextproc\tFast line-oriented search tool\n"
 let portResults = MacPorts.parseSearchOutput(portSearch)
 expect(portResults.count == 1 && portResults[0].name == "ripgrep" && portResults[0].version == "14.1.1", "parses MacPorts search line")
+expect(MacPorts.mappedPortName(for: "7zip", formula: "sevenzip") == "7zip", "maps 7zip to MacPorts 7zip port instead of sevenzip")
+
+let obsCatalogJSON = """
+{
+  "schema_version": 1,
+  "name": "Test",
+  "apps": [
+    {
+      "id": "obs",
+      "name": "OBS Studio",
+      "source": {
+        "type": "winget",
+        "package_id": "OBSProject.OBSStudio",
+        "brew_cask": "obs",
+        "macos_app_name": "OBS.app",
+        "macos_direct_url": "https://github.com/obsproject/obs-studio/releases/download/33.0.3/OBS-Studio-33.0.3-macOS-Intel.dmg",
+        "macos_direct_type": "dmg",
+        "macos_direct_version": "33.0.3"
+      }
+    }
+  ]
+}
+""".data(using: .utf8)!
+if let parsedObs = try? CatalogLoader.parse(obsCatalogJSON),
+   let obsApp = parsedObs.apps.first,
+   let direct = obsApp.directMacDownload {
+    expect(direct.type == .dmg && direct.version == "33.0.3" && direct.url.hasPrefix("https://"), "obs decodes direct HTTPS dmg download")
+} else {
+    expect(false, "obs failed to decode direct HTTPS dmg download")
+}
 
 let cargoList = """
 ripgrep v14.1.1:

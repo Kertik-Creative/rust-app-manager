@@ -22,6 +22,8 @@ public enum MacPorts {
         case "neovim": return "neovim"
         case "python": return "python312"
         case "nodejs": return "nodejs22"
+        case "7zip": return "7zip"
+        case "p7zip": return "p7zip"
         default:
             if let f = formula?.trimmingCharacters(in: .whitespaces), !f.isEmpty {
                 return f.lowercased()
