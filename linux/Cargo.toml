@@ -1,0 +1,18 @@
+[package]
+name = "rust-app-manager-linux"
+version = "0.1.0"
+edition = "2021"
+description = "Linux desktop hub and updater for Kertik-Creative apps and system packages"
+authors = ["KertikAntigravity"]
+
+[[bin]]
+name = "rust-app-manager"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.31", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
