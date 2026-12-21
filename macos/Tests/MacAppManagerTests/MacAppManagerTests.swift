@@ -93,7 +93,10 @@ var q = JobQueue()
 q.enqueue(QueuedJob(appId: "rust-app-manager", appName: "Mac App Manager", kind: .update, fromBatch: true, isSelfUpdate: true))
 q.enqueue(QueuedJob(appId: "rust-explorer", appName: "Mac Explorer", kind: .update, fromBatch: true, isSelfUpdate: false))
 expect(q.popNext()?.appId == "rust-explorer", "runs normal updates before self-update")
+expect(q.contains("rust-explorer"), "contains active job")
+expect(q.contains("rust-app-manager"), "contains pending job")
 q.finishActive(failed: true)
+expect(!q.contains("rust-explorer"), "no longer contains finished job")
 expect(q.shouldPauseSelfUpdate, "pauses self-update after batch failure")
 
 // 6. macOS softwareupdate --list parsing
@@ -145,6 +148,42 @@ let overrideGrade = AppGrading.compute(
     gradeOverride: "A+", gradeNote: "Curated pick"
 )
 expect(overrideGrade.letter == "A+" && overrideGrade.score == 98 && overrideGrade.reasons.contains("Note: Curated pick"), "honors grade_override and grade_note")
+
+// 8. MacPorts & Cargo (Intel Mac alternatives to Homebrew)
+let portInstalled = """
+The following ports are currently installed:
+  ripgrep @14.1.0_0
+  ripgrep @14.1.1_0 (active)
+  jq @1.7.1_0 (active)
+"""
+let parsedPorts = MacPorts.parseInstalledOutput(portInstalled)
+expect(parsedPorts["ripgrep"] == "14.1.1" && parsedPorts["jq"] == "1.7.1", "parses MacPorts installed output preferring active")
+
+let portOutdated = """
+The following installed ports are outdated:
+jq                             1.7.0_0 < 1.7.1_0
+"""
+expect(MacPorts.parseOutdatedOutput(portOutdated)["jq"] == "1.7.1", "parses MacPorts outdated output")
+
+let portSearch = "ripgrep\t14.1.1\ttextproc\tFast line-oriented search tool\n"
+let portResults = MacPorts.parseSearchOutput(portSearch)
+expect(portResults.count == 1 && portResults[0].name == "ripgrep" && portResults[0].version == "14.1.1", "parses MacPorts search line")
+
+let cargoList = """
+ripgrep v14.1.1:
+    rg
+fd-find v10.2.0:
+    fd
+"""
+let parsedCargo = CargoPackages.parseInstalledList(cargoList)
+expect(parsedCargo["ripgrep"] == "14.1.1" && parsedCargo["fd-find"] == "10.2.0", "parses cargo install --list")
+expect(CargoPackages.mappedCrateName(for: "fd", formula: "fd") == "fd-find", "maps fd to fd-find crate")
+
+let cratesJSON = """
+{"crates": [{"name": "ripgrep", "max_stable_version": "14.1.1", "max_version": "14.1.1"}]}
+""".data(using: .utf8)!
+let cratesResults = CargoPackages.parseCratesSearchJSON(cratesJSON)
+expect(cratesResults.count == 1 && cratesResults[0].name == "ripgrep" && cratesResults[0].version == "14.1.1", "parses crates.io search JSON")
 
 print("Summary: \(passed) passed, \(failed) failed")
 if failed > 0 { exit(1) }

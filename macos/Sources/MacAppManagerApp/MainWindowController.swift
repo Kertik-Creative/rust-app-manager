@@ -486,6 +486,14 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
             sourceTag = "GitHub"
         } else if controller.brewPath != nil {
             sourceTag = "Homebrew"
+        } else if let info = item.catalog.brewIdentifier,
+                  controller.portPath != nil,
+                  MacPorts.mappedPortName(for: item.id, formula: info.isCask ? nil : info.name) != nil {
+            sourceTag = "MacPorts"
+        } else if let info = item.catalog.brewIdentifier,
+                  controller.cargoPath != nil,
+                  CargoPackages.mappedCrateName(for: item.id, formula: info.isCask ? nil : info.name) != nil {
+            sourceTag = "Cargo"
         } else if item.id == "git" {
             sourceTag = "Apple CLT"
         } else if item.catalog.directMacDownload != nil {
@@ -640,7 +648,12 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
         if case .installed(_, let u) = item.status { unknownVer = u } else { unknownVer = false }
         let isFailed: Bool
         if case .failed = item.status { isFailed = true } else { isFailed = false }
-        let hasReleaseOrPkg = item.latestRelease != nil || item.catalog.directMacDownload != nil || (controller.brewPath != nil && item.catalog.isHomebrew)
+        let brewInfo = item.catalog.brewIdentifier
+        let hasAltPkg = brewInfo.map { info in
+            (controller.portPath != nil && MacPorts.mappedPortName(for: item.id, formula: info.isCask ? nil : info.name) != nil)
+                || (controller.cargoPath != nil && CargoPackages.mappedCrateName(for: item.id, formula: info.isCask ? nil : info.name) != nil)
+        } ?? false
+        let hasReleaseOrPkg = item.latestRelease != nil || item.catalog.directMacDownload != nil || (controller.brewPath != nil && item.catalog.isHomebrew) || hasAltPkg
         let supportsWaitPid: Bool
         if case .githubRelease(let gh) = item.catalog.source { supportsWaitPid = gh.macosSupportsWaitPid } else { supportsWaitPid = false }
         return AppGrading.compute(
@@ -650,7 +663,7 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
             isFailed: isFailed,
             hasReleaseOrPackage: hasReleaseOrPkg,
             hasSHA256: item.latestRelease?.sha256 != nil,
-            isManagedPackage: controller.brewPath != nil && item.catalog.isHomebrew,
+            isManagedPackage: (controller.brewPath != nil && item.catalog.isHomebrew) || hasAltPkg,
             hasIcon: item.catalog.iconURL?.hasPrefix("https://") == true,
             hasHomepage: !item.catalog.homepage.isEmpty,
             supportsWaitPid: supportsWaitPid,
@@ -792,9 +805,33 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
         })
         contentStack.addArrangedSubview(btnRow)
 
-        let brewInfo = NSTextField(labelWithString: controller.brewPath.map { "Homebrew detected: \($0)" } ?? "Homebrew not found (install from brew.sh to manage casks/formulae)")
-        brewInfo.textColor = .secondaryLabelColor
-        contentStack.addArrangedSubview(brewInfo)
+        let backendStack = NSStackView()
+        backendStack.orientation = .vertical
+        backendStack.alignment = .leading
+        backendStack.spacing = 4
+        let backendHeader = NSTextField(labelWithString: "Package Backends (Intel & Apple Silicon)")
+        backendHeader.font = NSFont.boldSystemFont(ofSize: 12)
+        backendStack.addArrangedSubview(backendHeader)
+
+        let lines: [String] = [
+            "Homebrew: \(controller.brewPath ?? "Not installed (Apple Silicon / older Intel)")",
+            "MacPorts: \(controller.portPath ?? "Not installed (recommended Intel Mac alternative)")",
+            "Cargo (crates.io): \(controller.cargoPath ?? "Not installed")",
+            "Direct HTTPS (.dmg/.zip/.pkg): Enabled",
+        ]
+        for line in lines {
+            let lbl = NSTextField(labelWithString: line)
+            lbl.textColor = .secondaryLabelColor
+            backendStack.addArrangedSubview(lbl)
+        }
+        if controller.portPath == nil {
+            backendStack.addArrangedSubview(ClosureButton(title: "Download MacPorts (macports.org)...") {
+                if let url = URL(string: "https://www.macports.org/install.php") {
+                    NSWorkspace.shared.open(url)
+                }
+            })
+        }
+        contentStack.addArrangedSubview(backendStack)
     }
 }
 

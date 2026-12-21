@@ -58,6 +58,8 @@ public final class AppController {
     public var logs: [String] = []
     public var isRefreshing = false
     public var brewPath: String? = nil
+    public var portPath: String? = nil
+    public var cargoPath: String? = nil
     public var bannerMessage: String? = nil
     public var brewSearchResults: [BrewPackage] = []
     public var brewSearching = false
@@ -66,6 +68,7 @@ public final class AppController {
     public var scanningSystemUpdates = false
     public var systemUpdatesError: String? = nil
     public var activeDownloadTask: URLSessionDownloadTask? = nil
+    private var needsFollowUpRefresh = false
     public var onChange: (() -> Void)? = nil
 
     public init() {
@@ -102,8 +105,12 @@ public final class AppController {
     }
 
     public func startRefresh(force: Bool) {
-        guard !isRefreshing else { return }
+        guard !isRefreshing else {
+            needsFollowUpRefresh = true
+            return
+        }
         isRefreshing = true
+        needsFollowUpRefresh = false
         bannerMessage = nil
         onChange?()
 
@@ -144,12 +151,17 @@ public final class AppController {
                 }
             }
 
-            // 2. Detect Homebrew.
+            // 2. Detect Homebrew, MacPorts (Intel Mac alternative), and Cargo.
             let brew = Homebrew.findBrewExecutable()
+            let port = MacPorts.findPortExecutable()
+            let cargo = CargoPackages.findCargoExecutable()
             var brewFormulae: [String: String] = [:]
             var brewCasks: [String: String] = [:]
             var outdatedFormulae: [String: String] = [:]
             var outdatedCasks: [String: String] = [:]
+            var installedPorts: [String: String] = [:]
+            var outdatedPorts: [String: String] = [:]
+            var installedCrates: [String: String] = [:]
 
             if let brew = brew {
                 if let (_, out) = try? Self.runCaptured(brew, args: ["list", "--versions"]) {
@@ -163,6 +175,19 @@ public final class AppController {
                     let parsed = Homebrew.parseOutdatedJSON(data)
                     outdatedFormulae = parsed.formulae
                     outdatedCasks = parsed.casks
+                }
+            }
+            if let port = port {
+                if let (_, out) = try? Self.runCaptured(port, args: ["installed"]) {
+                    installedPorts = MacPorts.parseInstalledOutput(out)
+                }
+                if let (_, out) = try? Self.runCaptured(port, args: ["outdated"]) {
+                    outdatedPorts = MacPorts.parseOutdatedOutput(out)
+                }
+            }
+            if let cargo = cargo {
+                if let (_, out) = try? Self.runCaptured(cargo, args: ["install", "--list"]) {
+                    installedCrates = CargoPackages.parseInstalledList(out)
                 }
             }
 
@@ -245,9 +270,23 @@ public final class AppController {
                         } else {
                             item.status = .installed(version: b.shortVersion, unknownVersion: b.shortVersion == nil)
                         }
+                    } else if let portName = MacPorts.mappedPortName(for: app.id, formula: brewInfo.isCask ? nil : brewInfo.name),
+                              let cur = installedPorts[portName] {
+                        if let avail = outdatedPorts[portName] {
+                            item.status = .updateAvailable(installed: cur, available: avail)
+                        } else {
+                            item.status = .installed(version: cur, unknownVersion: false)
+                        }
+                    } else if let crate = CargoPackages.mappedCrateName(for: app.id, formula: brewInfo.isCask ? nil : brewInfo.name),
+                              let cur = installedCrates[crate] {
+                        item.status = .installed(version: cur, unknownVersion: false)
                     } else if app.id == "git", let gitVer = Self.probeSystemGitVersion() {
                         item.status = .installed(version: gitVer, unknownVersion: false)
-                    } else if brew == nil && app.directMacDownload == nil && app.id != "git" {
+                    } else if brew == nil
+                        && (port == nil || MacPorts.mappedPortName(for: app.id, formula: brewInfo.isCask ? nil : brewInfo.name) == nil)
+                        && (cargo == nil || CargoPackages.mappedCrateName(for: app.id, formula: brewInfo.isCask ? nil : brewInfo.name) == nil)
+                        && app.directMacDownload == nil
+                        && app.id != "git" {
                         item.status = .unknown
                     } else {
                         item.status = .notInstalled
@@ -276,7 +315,7 @@ public final class AppController {
 
             DispatchQueue.main.async {
                 let busyStates = Dictionary(uniqueKeysWithValues: self.items.compactMap { it -> (String, AppStatus)? in
-                    it.status.isBusy ? (it.id, it.status) : nil
+                    (it.status.isBusy && self.queue.contains(it.id)) ? (it.id, it.status) : nil
                 })
                 for idx in refreshedItems.indices {
                     if let st = busyStates[refreshedItems[idx].id] {
@@ -285,13 +324,22 @@ public final class AppController {
                 }
                 self.catalog = activeCatalog
                 self.brewPath = brew
+                self.portPath = port
+                self.cargoPath = cargo
                 self.items = refreshedItems
                 self.isRefreshing = false
                 if brew == nil && banner == nil {
-                    banner = "Direct install mode (no Homebrew) — GitHub apps and catalog .dmg/.zip apps install natively."
+                    var active: [String] = ["Direct HTTPS (.dmg/.zip/.pkg)"]
+                    if port != nil { active.append("MacPorts") }
+                    if cargo != nil { active.append("Cargo") }
+                    banner = "No Homebrew — using \(active.joined(separator: " + "))\(port == nil ? " (install MacPorts for extra Intel Mac CLI tools)" : "")."
                 }
                 self.bannerMessage = banner
                 self.onChange?()
+                if self.needsFollowUpRefresh {
+                    self.needsFollowUpRefresh = false
+                    self.startRefresh(force: false)
+                }
             }
         }
     }
@@ -334,34 +382,89 @@ public final class AppController {
             onChange?()
             return
         }
-        guard let brew = brewPath ?? Homebrew.findBrewExecutable() else {
-            brewSearchError = "Homebrew (brew) is not installed on this Mac."
-            brewSearchResults = []
+        if let brew = brewPath ?? Homebrew.findBrewExecutable() {
+            brewSearching = true
+            brewSearchError = nil
             onChange?()
-            return
-        }
-        brewSearching = true
-        brewSearchError = nil
-        onChange?()
-
-        DispatchQueue.global(qos: .userInitiated).async {
-            do {
-                let (_, out) = try Self.runCaptured(brew, args: ["search", q])
-                let results = Homebrew.parseSearchOutput(out)
-                DispatchQueue.main.async {
-                    self.brewSearching = false
-                    self.brewSearchResults = results
-                    self.onChange?()
-                }
-            } catch {
-                DispatchQueue.main.async {
-                    self.brewSearching = false
-                    self.brewSearchError = error.localizedDescription
-                    self.brewSearchResults = []
-                    self.onChange?()
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let (_, out) = try Self.runCaptured(brew, args: ["search", q])
+                    let results = Homebrew.parseSearchOutput(out)
+                    DispatchQueue.main.async {
+                        self.brewSearching = false
+                        self.brewSearchResults = results
+                        self.onChange?()
+                    }
+                } catch {
+                    DispatchQueue.main.async {
+                        self.brewSearching = false
+                        self.brewSearchError = error.localizedDescription
+                        self.brewSearchResults = []
+                        self.onChange?()
+                    }
                 }
             }
+            return
         }
+
+        if let port = portPath ?? MacPorts.findPortExecutable() {
+            brewSearching = true
+            brewSearchError = nil
+            onChange?()
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let (_, out) = try Self.runCaptured(port, args: ["search", "--line", "--name", q])
+                    let results = MacPorts.parseSearchOutput(out)
+                    DispatchQueue.main.async {
+                        self.brewSearching = false
+                        self.brewSearchResults = results
+                        self.onChange?()
+                    }
+                } catch {
+                    DispatchQueue.main.async {
+                        self.brewSearching = false
+                        self.brewSearchError = error.localizedDescription
+                        self.brewSearchResults = []
+                        self.onChange?()
+                    }
+                }
+            }
+            return
+        }
+
+        if cargoPath != nil || CargoPackages.findCargoExecutable() != nil,
+           let encoded = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+           let url = URL(string: "https://crates.io/api/v1/crates?q=\(encoded)&per_page=25") {
+            brewSearching = true
+            brewSearchError = nil
+            onChange?()
+            DispatchQueue.global(qos: .userInitiated).async {
+                do {
+                    let (data, status) = try Self.httpGetSync(url: url, accept: "application/json")
+                    guard (200...299).contains(status) else {
+                        throw NSError(domain: "MacAppManager", code: status, userInfo: [NSLocalizedDescriptionKey: "crates.io returned HTTP \(status)"])
+                    }
+                    let results = CargoPackages.parseCratesSearchJSON(data)
+                    DispatchQueue.main.async {
+                        self.brewSearching = false
+                        self.brewSearchResults = results
+                        self.onChange?()
+                    }
+                } catch {
+                    DispatchQueue.main.async {
+                        self.brewSearching = false
+                        self.brewSearchError = error.localizedDescription
+                        self.brewSearchResults = []
+                        self.onChange?()
+                    }
+                }
+            }
+            return
+        }
+
+        brewSearchError = "No CLI package manager found. Install MacPorts (macports.org) or Cargo (rustup.rs) to search packages without Homebrew."
+        brewSearchResults = []
+        onChange?()
     }
 
     public func enqueue(appId: String, kind: JobKind, fromBatch: Bool) {
@@ -475,8 +578,10 @@ public final class AppController {
                 case .success:
                     failed = false
                     self.pushLog("[done] \(job.appName) finished.")
+                    self.updateStatus(job.appId, .unknown)
                 case .skippedRunning(let name):
                     failed = false
+                    self.updateStatus(job.appId, .unknown)
                     if job.fromBatch {
                         self.queue.skippedRunning.append(name)
                     } else {
@@ -558,7 +663,10 @@ public final class AppController {
                 return .failed("No macOS installer asset found in latest GitHub release.")
             }
             let assetName = release.assetName ?? "setup"
-            let dest = paths.downloadDir.appendingPathComponent("\(item.id)-\(assetName)")
+            let localFileName = assetName.lowercased().hasPrefix(item.id.lowercased())
+                ? assetName
+                : "\(item.id)-\(assetName)"
+            let dest = paths.downloadDir.appendingPathComponent(localFileName)
             try? FileManager.default.createDirectory(at: paths.downloadDir, withIntermediateDirectories: true)
 
             pushLog("Downloading \(dlStr)")
@@ -649,6 +757,51 @@ public final class AppController {
                 }
             }
 
+            // 2. Fallback: MacPorts (Intel Mac native alternative to Homebrew).
+            if let port = portPath ?? MacPorts.findPortExecutable(),
+               let info = item.catalog.brewIdentifier,
+               let portName = MacPorts.mappedPortName(for: item.id, formula: info.isCask ? nil : info.name) {
+                let actionVerb: String
+                switch job.kind {
+                case .install: actionVerb = "install"
+                case .update: actionVerb = "upgrade"
+                case .uninstall: actionVerb = "uninstall"
+                }
+                let args = [actionVerb, portName]
+                let cmdLine = MacPorts.shellCommandLine(portPath: port, args: args)
+                updateStatus(job.appId, .running(job.kind, label: "\(job.kind.gerund) via MacPorts...", progress: nil))
+                pushLog("MacPorts: \(cmdLine)")
+                let escaped = cmdLine.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+                let script = "do shell script \"\(escaped)\" with administrator privileges"
+                do {
+                    let code = try Self.runStreaming("/usr/bin/osascript", args: ["-e", script]) { line in
+                        self.pushLog(line)
+                    }
+                    return code == 0 ? .success : .failed("MacPorts exited with code \(code) (see log).")
+                } catch {
+                    return .failed(error.localizedDescription)
+                }
+            }
+
+            // 3. Fallback: Cargo (zero-sudo Rust CLI tool installer).
+            if let cargo = cargoPath ?? CargoPackages.findCargoExecutable(),
+               let info = item.catalog.brewIdentifier,
+               let crate = CargoPackages.mappedCrateName(for: item.id, formula: info.isCask ? nil : info.name) {
+                let args = (job.kind == .uninstall)
+                    ? CargoPackages.uninstallArgs(crate: crate)
+                    : CargoPackages.installArgs(crate: crate)
+                updateStatus(job.appId, .running(job.kind, label: "\(job.kind.gerund) via Cargo...", progress: nil))
+                pushLog("cargo \(args.joined(separator: " "))")
+                do {
+                    let code = try Self.runStreaming(cargo, args: args) { line in
+                        self.pushLog(line)
+                    }
+                    return code == 0 ? .success : .failed("cargo exited with code \(code) (see log).")
+                } catch {
+                    return .failed(error.localizedDescription)
+                }
+            }
+
             if job.kind == .uninstall {
                 if let bundle = item.installedBundle {
                     do {
@@ -674,7 +827,7 @@ public final class AppController {
             guard let direct = item.catalog.directMacDownload,
                   let dlURL = URL(string: direct.url),
                   let archiveType = direct.type else {
-                return .failed("Homebrew is not installed and no direct macOS download URL is configured for this package.")
+                return .failed("No compatible package backend (Homebrew, MacPorts, Cargo) or direct macOS download URL configured for this package.")
             }
             return executeDirectMacInstall(job: job, item: item, url: dlURL, archiveType: archiveType)
         }

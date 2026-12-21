@@ -33,7 +33,7 @@ pkgbuild \
     --root "${STAGE_ROOT}" \
     --component-plist "${COMPONENT_PLIST}" \
     --identifier "com.macostools.MacAppManager.pkg" \
-    --version "0.4.2" \
+    --version "0.4.3" \
     --install-location "/Applications" \
     "${COMPONENT_PKG}"
 

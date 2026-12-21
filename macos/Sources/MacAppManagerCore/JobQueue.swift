@@ -40,6 +40,9 @@ public struct JobQueue: Sendable {
 
     public var pendingCount: Int { pending.count }
     public var isIdle: Bool { active == nil && pending.isEmpty }
+    public func contains(_ appId: String) -> Bool {
+        active?.appId == appId || pending.contains(where: { $0.appId == appId })
+    }
 
     @discardableResult
     public mutating func enqueue(_ job: QueuedJob) -> Bool {
