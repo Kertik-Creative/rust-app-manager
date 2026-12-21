@@ -82,7 +82,7 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
         sidebarStack.translatesAutoresizingMaskIntoConstraints = false
         sidebar.addSubview(sidebarStack)
 
-        for view in [NavView.allApps, .installed, .updates, .discover, .drivers] {
+        for view in [NavView.allApps, .installed, .updates, .discover, .drivers, .crashes] {
             if let btn = navButtons[view] {
                 btn.target = self
                 btn.action = #selector(navClicked(_:))
@@ -354,6 +354,8 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
                 btn.title = "  Updates (\(updCount))"
             } else if view == .drivers && !controller.systemUpdates.isEmpty {
                 btn.title = "  Drivers & System (\(controller.systemUpdates.count))"
+            } else if view == .crashes && !controller.crashReports.isEmpty {
+                btn.title = "  Crash Reports (\(controller.crashReports.count))"
             } else {
                 btn.title = "  \(view.rawValue)"
             }
@@ -399,6 +401,10 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
             buildDriversView()
             return
         }
+        if activeView == .crashes {
+            buildCrashesView()
+            return
+        }
 
         let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let filtered = controller.items.filter { item in
@@ -408,7 +414,7 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
             case .installed: matchesView = item.status.isInstalled
             case .updates: matchesView = item.status.hasUpdate
             case .discover: matchesView = !item.status.isInstalled
-            case .drivers, .settings: matchesView = false
+            case .drivers, .crashes, .settings: matchesView = false
             }
             let matchesQuery = q.isEmpty
                 || item.catalog.macDisplayName.lowercased().contains(q)
@@ -703,6 +709,111 @@ final class MainWindowController: NSWindowController, NSSearchFieldDelegate {
             btn.widthAnchor.constraint(equalToConstant: 80),
         ])
         return row
+    }
+
+    private func buildCrashesView() {
+        let intro = NSTextField(labelWithString: "Automatic crash reports from Kertik apps (panic hooks and macOS DiagnosticReports). Home paths are redacted before sharing.")
+        intro.textColor = .secondaryLabelColor
+        contentStack.addArrangedSubview(intro)
+
+        let actions = NSStackView()
+        actions.orientation = .horizontal
+        actions.spacing = 8
+        let rescanBtn = ClosureButton(title: "Rescan Crash Logs") { [weak self] in
+            self?.controller.refreshCrashReports()
+        }
+        rescanBtn.bezelStyle = .rounded
+        rescanBtn.bezelColor = .controlAccentColor
+        rescanBtn.contentTintColor = .white
+        actions.addArrangedSubview(rescanBtn)
+
+        let openDirBtn = ClosureButton(title: "Open Crash Folder") {
+            let dir = CrashReporter.sharedCrashDir()
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(dir)
+        }
+        openDirBtn.bezelStyle = .rounded
+        actions.addArrangedSubview(openDirBtn)
+        contentStack.addArrangedSubview(actions)
+
+        if controller.crashReports.isEmpty {
+            let okLbl = NSTextField(labelWithString: "No crash reports found for your Kertik apps.")
+            okLbl.textColor = .secondaryLabelColor
+            contentStack.addArrangedSubview(okLbl)
+            return
+        }
+
+        for entry in controller.crashReports {
+            let row = NSView()
+            row.wantsLayer = true
+            row.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+            row.layer?.cornerRadius = 8
+            row.layer?.borderWidth = 1
+            row.layer?.borderColor = NSColor.separatorColor.withAlphaComponent(0.35).cgColor
+            row.heightAnchor.constraint(equalToConstant: 74).isActive = true
+
+            let title = NSTextField(labelWithString: "\(entry.appName) v\(entry.version)  ·  \(entry.source.rawValue)")
+            title.font = NSFont.systemFont(ofSize: 13.5, weight: .semibold)
+            title.translatesAutoresizingMaskIntoConstraints = false
+            row.addSubview(title)
+
+            let sub = NSTextField(labelWithString: "\(entry.timestamp)  —  \(entry.summary)")
+            sub.font = NSFont.systemFont(ofSize: 11.5)
+            sub.textColor = .secondaryLabelColor
+            sub.lineBreakMode = .byTruncatingTail
+            sub.translatesAutoresizingMaskIntoConstraints = false
+            row.addSubview(sub)
+
+            let btnStack = NSStackView()
+            btnStack.orientation = .horizontal
+            btnStack.spacing = 6
+            btnStack.translatesAutoresizingMaskIntoConstraints = false
+            btnStack.addArrangedSubview(ClosureButton(title: "View") { [weak self] in
+                let alert = NSAlert()
+                alert.messageText = "\(entry.appName) Crash Report"
+                let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 520, height: 260))
+                let tv = NSTextView(frame: scroll.bounds)
+                tv.isEditable = false
+                tv.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+                tv.string = entry.fullMarkdown
+                scroll.documentView = tv
+                scroll.hasVerticalScroller = true
+                alert.accessoryView = scroll
+                alert.addButton(withTitle: "Close")
+                if let win = self?.window {
+                    alert.beginSheetModal(for: win)
+                } else {
+                    alert.runModal()
+                }
+            })
+            btnStack.addArrangedSubview(ClosureButton(title: "Copy") { [weak self] in
+                self?.controller.copyCrashReport(entry)
+            })
+            let reportBtn = ClosureButton(title: "Report") { [weak self] in
+                self?.controller.reportCrashOnGitHub(entry)
+            }
+            reportBtn.bezelColor = .controlAccentColor
+            reportBtn.contentTintColor = .white
+            btnStack.addArrangedSubview(reportBtn)
+            btnStack.addArrangedSubview(ClosureButton(title: "Delete") { [weak self] in
+                self?.controller.deleteCrashReport(entry)
+            })
+            row.addSubview(btnStack)
+
+            contentStack.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: contentStack.widthAnchor, constant: -40).isActive = true
+
+            NSLayoutConstraint.activate([
+                title.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 14),
+                title.topAnchor.constraint(equalTo: row.topAnchor, constant: 14),
+                title.trailingAnchor.constraint(lessThanOrEqualTo: btnStack.leadingAnchor, constant: -12),
+                sub.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+                sub.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 4),
+                sub.trailingAnchor.constraint(lessThanOrEqualTo: btnStack.leadingAnchor, constant: -12),
+                btnStack.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -14),
+                btnStack.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            ])
+        }
     }
 
     private func buildDriversView() {

@@ -8,6 +8,7 @@ public enum NavView: String, CaseIterable {
     case updates = "Updates"
     case discover = "Discover"
     case drivers = "Drivers & System"
+    case crashes = "Crash Reports"
     case settings = "Settings"
 }
 
@@ -67,6 +68,7 @@ public final class AppController {
     public var systemUpdates: [SystemUpdate] = []
     public var scanningSystemUpdates = false
     public var systemUpdatesError: String? = nil
+    public var crashReports: [CrashReportEntry] = []
     public var activeDownloadTask: URLSessionDownloadTask? = nil
     private var needsFollowUpRefresh = false
     public var onChange: (() -> Void)? = nil
@@ -80,6 +82,30 @@ public final class AppController {
             self.catalog = CatalogLoader.bundledCatalog()
         }
         rebuildInitialItems()
+        self.crashReports = CrashReporter.scanAllReports()
+    }
+
+    public func refreshCrashReports() {
+        crashReports = CrashReporter.scanAllReports()
+        onChange?()
+    }
+
+    public func deleteCrashReport(_ entry: CrashReportEntry) {
+        CrashReporter.deleteReport(entry)
+        refreshCrashReports()
+    }
+
+    public func copyCrashReport(_ entry: CrashReportEntry) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(entry.fullMarkdown, forType: .string)
+        pushLog("Copied crash report for \(entry.appName) to clipboard.")
+    }
+
+    public func reportCrashOnGitHub(_ entry: CrashReportEntry) {
+        if let url = CrashReporter.githubIssueURL(for: entry) {
+            NSWorkspace.shared.open(url)
+            pushLog("Opened GitHub crash report for \(entry.appName).")
+        }
     }
 
     private func rebuildInitialItems() {
@@ -327,6 +353,7 @@ public final class AppController {
                 self.portPath = port
                 self.cargoPath = cargo
                 self.items = refreshedItems
+                self.crashReports = CrashReporter.scanAllReports()
                 self.isRefreshing = false
                 if brew == nil && banner == nil {
                     var active: [String] = ["Direct HTTPS (.dmg/.zip/.pkg)"]

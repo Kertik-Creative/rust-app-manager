@@ -185,5 +185,37 @@ let cratesJSON = """
 let cratesResults = CargoPackages.parseCratesSearchJSON(cratesJSON)
 expect(cratesResults.count == 1 && cratesResults[0].name == "ripgrep" && cratesResults[0].version == "14.1.1", "parses crates.io search JSON")
 
+// 9. CrashReports scanning & GitHub issue URL generation
+let tmpCrash = FileManager.default.temporaryDirectory.appendingPathComponent("kertik_crash_test_\(UUID().uuidString)", isDirectory: true)
+let tmpDiag = FileManager.default.temporaryDirectory.appendingPathComponent("kertik_diag_test_\(UUID().uuidString)", isDirectory: true)
+try? FileManager.default.createDirectory(at: tmpCrash, withIntermediateDirectories: true)
+try? FileManager.default.createDirectory(at: tmpDiag, withIntermediateDirectories: true)
+let samplePanic = """
+{
+  "app_id": "rustnote",
+  "app_name": "RustNote",
+  "version": "0.1.3",
+  "repo": "Kertik-Creative/rustnote",
+  "timestamp": "2026-12-21T09:30:00Z",
+  "os": "macos",
+  "arch": "x86_64",
+  "thread": "main",
+  "message": "simulated panic",
+  "location": "src/main.rs:10:1",
+  "backtrace": "0: main",
+  "reviewed": false
+}
+""".data(using: .utf8)!
+try? samplePanic.write(to: tmpCrash.appendingPathComponent("rustnote-test.json"))
+let scanned = CrashReporter.scanAllReports(crashDir: tmpCrash, diagnosticDir: tmpDiag)
+expect(scanned.count == 1 && scanned[0].appName == "RustNote" && scanned[0].source == .panicHook, "scans JSON panic crash report")
+if let first = scanned.first, let ghURL = CrashReporter.githubIssueURL(for: first) {
+    expect(ghURL.absoluteString.hasPrefix("https://github.com/Kertik-Creative/rustnote/issues/new?"), "builds valid GitHub crash issue URL")
+} else {
+    expect(false, "failed to build GitHub crash issue URL")
+}
+try? FileManager.default.removeItem(at: tmpCrash)
+try? FileManager.default.removeItem(at: tmpDiag)
+
 print("Summary: \(passed) passed, \(failed) failed")
 if failed > 0 { exit(1) }

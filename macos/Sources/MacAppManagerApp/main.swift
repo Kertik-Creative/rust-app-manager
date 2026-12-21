@@ -10,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let ver = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.4.4"
+        CrashReporter.installExceptionHandler(version: ver)
         NSApp.mainMenu = buildMainMenu()
         let controller = AppController()
         let wc = MainWindowController(controller: controller)

@@ -1,4 +1,5 @@
 mod core;
+mod crash_report;
 
 use core::{Catalog, CatalogApp, PkgManager};
 use eframe::egui::{
@@ -378,6 +379,7 @@ fn parse_smoke_exit_ms() -> Option<u64> {
 }
 
 fn main() -> eframe::Result<()> {
+    crash_report::install_panic_hook();
     let smoke_exit_ms = parse_smoke_exit_ms();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
