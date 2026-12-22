@@ -119,7 +119,7 @@
         "type": "github_release",
         "owner": "Kertik-Creative",
         "repo": "rustnote",
-        "asset_name": "rustnote-setup.exe",
+        "asset_name": "rustnote.exe",
         "uninstall_key": "RustNote",
         "exe_name": "rustnote.exe",
         "install_dir_name": "RustNote",
